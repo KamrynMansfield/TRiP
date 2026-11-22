@@ -45,7 +45,7 @@ Authors:
 \itemize{
   \item Candace Brakewood \email{cvoulgaris@gsd.harvard.edu} (\href{https://orcid.org/0000-0003-2769-7808}{ORCID}) [contributor]
   \item Kamryn Mansfield \email{kmansfi4@vols.utk.edu} (\href{https://orcid.org/0009-0003-5466-0821}{ORCID}) [contributor]
-  \item Mtthew Davis [contributor]
+  \item Matthew Davis [contributor]
 }
 
 }
