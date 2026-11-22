@@ -8,7 +8,7 @@
 - **Kamryn Mansfield**. Contributor, author.
   [](https://orcid.org/0009-0003-5466-0821)
 
-- **Mtthew Davis**. Contributor, author.
+- **Matthew Davis**. Contributor, author.
 
 ## Citation
 
@@ -20,7 +20,7 @@ version 0.0.0.9000, <https://github.com/KamrynMansfield/TRiP>.
 
     @Manual{,
       title = {TRiP: TRiP Tool},
-      author = {Candace Brakewood and Kamryn Mansfield and Mtthew Davis},
+      author = {Candace Brakewood and Kamryn Mansfield and Matthew Davis},
       year = {2026},
       note = {R package version 0.0.0.9000},
       url = {https://github.com/KamrynMansfield/TRiP},

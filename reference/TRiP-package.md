@@ -49,4 +49,4 @@ Authors:
 - Kamryn Mansfield <kmansfi4@vols.utk.edu>
   ([ORCID](https://orcid.org/0009-0003-5466-0821)) \[contributor\]
 
-- Mtthew Davis \[contributor\]
+- Matthew Davis \[contributor\]
