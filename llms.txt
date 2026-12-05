@@ -11,7 +11,7 @@ agencies predict their future bus ridership.
 ## Accessing the App
 
 [Download the PDF Users
-Manual](https://kamrynmansfield.github.io/TRiP/pdf/manual.pdf)
+Manual](https://kamrynmansfield.github.io/TRiP/user_guide.pdf)
 
 [Open TRiP
 Tool](https://019f7142-d057-c4b5-68a3-3421b30aab9e.share.connect.posit.cloud/)
