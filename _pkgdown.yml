@@ -2,4 +2,10 @@ url: https://kamrynmansfield.github.io/TRiP/
 template:
   bootstrap: 5
   bootswatch: sandstone
-
+navbar:
+  structure:
+    left: [intro, reference, articles, pdf_guide]
+  components:
+    pdf_guide:
+      text: User Guide (PDF)
+      href: user_guide.pdf

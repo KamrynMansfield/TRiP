@@ -47,7 +47,7 @@ get_elasticity_variables <- function(model_coefs = NULL, addnl_vars = NULL){
                   "% Commuting by Taxi" = "log_perc_taxicab",
                   "% Work From Home" = "log_perc_wfh",
                   "% Female Workers" = "log_perc_female",
-                  "% Workers Between 100-150% of Federal Poverty Level" = "log_fpl_100_150",
+                  "% Workers Between 100-149% of Federal Poverty Level" = "log_fpl_100_150",
                   "% Workers in Renter Occupied Housing Units" = "log_perc_renter_occupied",
                   "Labor Participation Rate" = "log_labor_part_rate",
                   "Unemployment Rate" = "log_unemp_rate",

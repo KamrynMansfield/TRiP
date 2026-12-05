@@ -185,7 +185,7 @@ app_ui <- function() {
               ),
               div(
                 style = "display:flex; gap:.5rem; flex-wrap:wrap;",
-                actionButton("add", "Submit fare increase", class = "btn-primary"),
+                actionButton("add", "Submit fare change", class = "btn-primary"),
                 "You may select a row from the table below if you want to delete it.",
                 actionButton("delete", "Delete selected row in fare table", class = "btn-danger")
               )
@@ -375,8 +375,6 @@ app_ui <- function() {
               - *Percent of workers commuting by car (American Community Survey)*
 
               - *Percent of households with no vehicle available (American Community Survey)*
-
-              - *Percent of workers with no vehicle available (American Community Survey)*
 
               - *Percent of workers who are below 100 percent of the poverty level (American Community Survey)*
 
