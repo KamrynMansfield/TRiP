@@ -101,6 +101,12 @@ app_server <- function(input, output, session){
   # get the gas api key working
   api_key <- Sys.getenv("EIA_API_KEY")
 
+  # Shared Census API key from the server environment (e.g. .Renviron or the
+  # hosting platform's env vars). When set, users skip the key prompt on tab 3;
+  # when unset, the app falls back to asking each user for their own key.
+  server_census_key <- trimws(Sys.getenv("CENSUS_API_KEY"))
+  has_server_census_key <- nzchar(server_census_key)
+
   #### 1. SCREENING ####
 
   # Evaluates the three screening questions and returns both a flag and the
@@ -931,26 +937,35 @@ app_server <- function(input, output, session){
         markdown("
 Your transit routes and the counties they cross are displayed to the right.
 If these are the routes and counties you expected, you are ready for the next step.
-Input your census API key to get census data.
     "),
-        tags$p(
-          "Need an API key? ",
-          tags$a(
-            href = "https://api.census.gov/data/key_signup.html",
-            target = "_blank",
-            rel = "noopener noreferrer",
-            "click here"
+        if (has_server_census_key) {
+          markdown("Click **Get Census Data** to retrieve census data.")
+        } else {
+          tagList(
+            markdown("Input your census API key to get census data."),
+            tags$p(
+              "Need an API key? ",
+              tags$a(
+                href = "https://api.census.gov/data/key_signup.html",
+                target = "_blank",
+                rel = "noopener noreferrer",
+                "click here"
+              )
+            )
           )
-        )
+        }
       )
     })
 
-
+    # With a shared server key there is nothing for the user to enter, so the
+    # key input and submit button are not rendered at all.
     output$api_key_placeholder <- renderUI({
+      if (has_server_census_key) return(NULL)
       passwordInput("api_key", "Census API Key", placeholder = "40-character key")
     })
 
     output$api_button_placeholder <- renderUI({
+      if (has_server_census_key) return(NULL)
       actionButton("submit_key", "Submit API Key")
     })
 
@@ -1020,12 +1035,14 @@ Input your census API key to get census data.
   # inside a progress bar.
   ##### GET AND PREPARE CENSUS DATA #####
 
-  key_rv <- reactiveVal(NULL)
+  # Pre-seeded with the shared server key when one is configured, so the
+  # validation step below is skipped entirely.
+  key_rv <- reactiveVal(if (has_server_census_key) server_census_key else NULL)
 
   # Validates the key with one cheap, known-good query before accepting it, so
   # a typo is caught here rather than midway through the expensive pull.
   # also creates a variable showing the validation to use in a later check
-  api_is_valid <- reactiveVal(NULL)
+  api_is_valid <- reactiveVal(if (has_server_census_key) TRUE else NULL)
   observe({ print(api_is_valid()) })
   observeEvent(input$submit_key, {
 
@@ -1122,9 +1139,11 @@ Input your census API key to get census data.
     req(data_check() == TRUE)
     req(api_is_valid() == TRUE)
 
-    if (!is.null(key_rv())) {
-      tidycensus::census_api_key(key_rv(), install = FALSE, overwrite = TRUE)
-    }
+    # The key is passed explicitly to pull_acs_data() below rather than set
+    # with tidycensus::census_api_key(), which writes a process-wide env var
+    # and would let concurrent sessions on a shared server overwrite each
+    # other's key.
+    census_key <- key_rv()
 
     vrm_data <- processed_data()
 
@@ -1199,7 +1218,7 @@ Input your census API key to get census data.
                           )
 
                           incProgress(0.30, detail = "Pulling ACS data")
-                          pulled_acs <- pull_acs_data(county_sf = county_info, years = year_vals)
+                          pulled_acs <- pull_acs_data(county_sf = county_info, years = year_vals, key = census_key)
 
                           if ("errors" %in% names(pulled_acs)){
                             showModal(
