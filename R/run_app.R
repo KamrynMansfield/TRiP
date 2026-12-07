@@ -9,6 +9,11 @@
 #' upload, GTFS upload, model creation, model review, forecasting inputs,
 #' visualization, and export.
 #'
+#' Shiny caps uploads at 5 MB by default, which rejects most real GTFS feeds,
+#' so the cap is raised to 200 MB unless `shiny.maxRequestSize` is already set
+#' (for example by the deployment). [get_gtfs_routes()] streams the feed, so
+#' large uploads don't need a matching amount of memory.
+#'
 #' @param ... Arguments passed to [shiny::shinyApp()], such as `options`
 #'   (for example `options = list(launch.browser = TRUE, port = 8080)`).
 #'
@@ -23,6 +28,10 @@
 #'
 #' @export
 run_app <- function(...) {
+  if (is.null(getOption("shiny.maxRequestSize"))) {
+    options(shiny.maxRequestSize = 200 * 1024^2)
+  }
+
   shiny::shinyApp(
     ui     = app_ui(),    # app_ui() is a function, so it is called here to build the tags
     server = app_server,  # app_server is passed by name; Shiny calls it per session

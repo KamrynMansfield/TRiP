@@ -19,6 +19,12 @@ The app walks a transit agency through eight tabs: screening, ridership data
 upload, GTFS upload, model creation, model review, forecasting inputs,
 visualization, and export.
 }
+\details{
+Shiny caps uploads at 5 MB by default, which rejects most real GTFS feeds,
+so the cap is raised to 200 MB unless \code{shiny.maxRequestSize} is already set
+(for example by the deployment). \code{\link[=get_gtfs_routes]{get_gtfs_routes()}} streams the feed, so
+large uploads don't need a matching amount of memory.
+}
 \examples{
 \dontrun{
 run_app()
