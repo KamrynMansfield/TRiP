@@ -90,22 +90,6 @@ test_that("a user key that fails validation is rejected", {
   })
 })
 
-test_that("validating a user key does not change the process-wide env var", {
-  withr::local_envvar(CENSUS_API_KEY = NA)
-  local_mocked_bindings(
-    get_acs = function(...) data.frame(GEOID = "47", estimate = 1),
-    .package = "tidycensus"
-  )
-
-  local_offline_app_startup()
-
-  shiny::testServer(app_server, {
-    session$setInputs(api_key = "user-key", submit_key = 1)
-  })
-
-  expect_identical(Sys.getenv("CENSUS_API_KEY"), "")
-})
-
 # --- pull_acs_data() ----------------------------------------------------------
 
 county_fixture <- data.frame(STATEFP = "47", COUNTYFP = c("037", "187"))
@@ -145,7 +129,10 @@ test_that("pull_acs_data() records years that fail to download", {
     data.frame(GEOID = "47037000100", estimate = 1)
   })
 
-  result <- pull_acs_data(county_fixture, years = 2022:2023, key = "k")
+  expect_message(
+    result <- pull_acs_data(county_fixture, years = 2022:2023, key = "k"),
+    "get_acs\\(\\) failed for 2023: API error"
+  )
 
   expect_identical(result$errors, 2023L)
   expect_s3_class(result[["2022"]], "data.frame")

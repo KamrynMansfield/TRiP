@@ -69,6 +69,8 @@ pull_acs_data <- function(county_sf, years = 2024, key = NULL){
       )
 
     }, error = function(e) {
+      # log the cause (e.g. a rejected API key) so it shows in the server logs
+      message("get_acs() failed for ", year, ": ", conditionMessage(e))
       return(NULL)
     })
 
