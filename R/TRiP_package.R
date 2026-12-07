@@ -31,7 +31,7 @@
 #' @import shiny
 #'
 #' @importFrom dplyr %>% across all_of any_of arrange bind_rows c_across
-#' @importFrom dplyr case_when cur_group_id distinct filter group_by if_else
+#' @importFrom dplyr case_when cur_group_id distinct filter group_by if_else inner_join
 #' @importFrom dplyr join_by left_join mutate n pull recode rowwise select
 #' @importFrom dplyr summarise summarize ungroup
 #' @importFrom tidyr expand_grid pivot_longer pivot_wider
@@ -54,7 +54,7 @@
 #' @importFrom units set_units
 #' @importFrom tigris tracts
 #' @importFrom tidycensus get_acs
-#' @importFrom tidytransit read_gtfs shapes_as_sf
+#' @importFrom tidytransit shapes_as_sf
 #'
 #' Modeling
 #' @importFrom fixest feols fixef pvalue

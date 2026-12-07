@@ -52,6 +52,7 @@ importFrom(dplyr,
   filter,
   group_by,
   if_else,
+  inner_join,
   join_by,
   left_join,
   mutate,
@@ -162,10 +163,7 @@ importFrom(tidyr,
   pivot_longer,
   pivot_wider
 )
-importFrom(tidytransit,
-  read_gtfs,
-  shapes_as_sf
-)
+importFrom(tidytransit,shapes_as_sf)
 importFrom(tigris,tracts)
 importFrom(units,set_units)
 importFrom(utils,

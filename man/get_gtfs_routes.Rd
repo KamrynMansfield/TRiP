@@ -4,10 +4,14 @@
 \alias{get_gtfs_routes}
 \title{Get transit route geometry}
 \usage{
-get_gtfs_routes(gtfs_zip_file)
+get_gtfs_routes(gtfs_zip_file, chunk_size = 1e+05)
 }
 \arguments{
-\item{gtfs_zip_file}{Path to the agency's GTFS zip file.}
+\item{gtfs_zip_file}{Path to the agency's GTFS zip file. The GTFS files may
+sit at the top level of the zip or inside a single folder.}
+
+\item{chunk_size}{Number of rows of \code{trips.txt} and \code{shapes.txt} to read at
+a time.}
 }
 \value{
 An \code{sf} data frame with one row per route, containing a \code{route_id}
@@ -22,6 +26,13 @@ GTFS stores geometry in \code{shapes.txt} keyed by \code{shape_id}, and a route
 typically has many shape IDs (one per pattern and direction), so this
 function joins shapes to routes through \code{trips.txt} and then unions all the
 shapes belonging to each route.
+}
+\details{
+Only \code{trips.txt} and \code{shapes.txt} are extracted from the zip, and both are
+streamed \code{chunk_size} rows at a time keeping just the columns needed, so
+memory stays bounded however large the feed is. In particular the
+(typically largest) \code{stop_times.txt} is never read. Shapes that no trip
+uses, and trips without a shape, are ignored.
 }
 \examples{
 \dontrun{
