@@ -1225,7 +1225,12 @@ If these are the routes and counties you expected, you are ready for the next st
                                 "Unable to retrieve census data.
                                 If you are offline or there is a government shutdown, the data is unable to be accessed.
                                 If you have good internet connection and www.census.gov seems to be working properly,
-                                you might find success by simply trying this function again."
+                                you might find success by simply trying this function again.",
+                                # the shared key is never validated up front, so
+                                # a bad one only surfaces here
+                                if (has_server_census_key) {
+                                  tags$p("If the problem persists, the server's Census API key may be invalid; please contact the site administrator.")
+                                }
                               )
                             )
                           }
