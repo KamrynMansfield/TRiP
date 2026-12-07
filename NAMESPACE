@@ -156,10 +156,7 @@ importFrom(tibble,
   as_tibble,
   tibble
 )
-importFrom(tidycensus,
-  census_api_key,
-  get_acs
-)
+importFrom(tidycensus,get_acs)
 importFrom(tidyr,
   expand_grid,
   pivot_longer,

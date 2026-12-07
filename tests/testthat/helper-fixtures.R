@@ -48,3 +48,13 @@ make_scenario_fixture <- function(low = "0%", mid = "10%", high = "20%") {
     High.Estimate = high
   )
 }
+
+# app_server() checks the Census API and downloads its dataset catalog at the
+# start of every session. Mock both so server tests run offline and fast.
+local_offline_app_startup <- function(env = parent.frame()) {
+  testthat::local_mocked_bindings(
+    census_api_up = function(...) TRUE,
+    get_max_acs_year = function() 2023,
+    .env = env
+  )
+}

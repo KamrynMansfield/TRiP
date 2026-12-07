@@ -72,11 +72,9 @@ create_regression_model <- function(data_xlsx,
     # create the model
     lm_vrm <- feols(as.formula(paste("log_upt_avg~", paste(candidate_variables, collapse = " + "), "| route_id")), data=df_all_log, cluster= ~route_id)
 
-    # get vector of p-values, named by coefficient. Names are set explicitly
-    # because subsetting a one-row coeftable drops them, which would leave
-    # rejected_var empty once selection prunes down to a single variable.
-    coeftable <- lm_vrm$coeftable
-    pvals <- stats::setNames(coeftable[, "Pr(>|t|)"], rownames(coeftable))
+    # get vector of p-values, named by coefficient (pvalue() keeps the name
+    # even when only one coefficient is left, unlike subsetting coeftable)
+    pvals <- pvalue(lm_vrm)
 
     if ("[Month]" %in% names(candidate_variables)){
       # remove month values

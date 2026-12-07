@@ -7,6 +7,8 @@
 test_that("a server CENSUS_API_KEY marks the key as valid without user input", {
   withr::local_envvar(CENSUS_API_KEY = "server-key-123")
 
+  local_offline_app_startup()
+
   shiny::testServer(app_server, {
     expect_true(has_server_census_key)
     expect_identical(key_rv(), "server-key-123")
@@ -17,6 +19,8 @@ test_that("a server CENSUS_API_KEY marks the key as valid without user input", {
 test_that("surrounding whitespace in CENSUS_API_KEY is trimmed", {
   withr::local_envvar(CENSUS_API_KEY = "  server-key-123\n")
 
+  local_offline_app_startup()
+
   shiny::testServer(app_server, {
     expect_identical(key_rv(), "server-key-123")
   })
@@ -24,6 +28,8 @@ test_that("surrounding whitespace in CENSUS_API_KEY is trimmed", {
 
 test_that("without CENSUS_API_KEY the app waits for a user-supplied key", {
   withr::local_envvar(CENSUS_API_KEY = NA)
+
+  local_offline_app_startup()
 
   shiny::testServer(app_server, {
     expect_false(has_server_census_key)
@@ -34,6 +40,8 @@ test_that("without CENSUS_API_KEY the app waits for a user-supplied key", {
 
 test_that("a blank CENSUS_API_KEY is treated as unset", {
   withr::local_envvar(CENSUS_API_KEY = "   ")
+
+  local_offline_app_startup()
 
   shiny::testServer(app_server, {
     expect_false(has_server_census_key)
@@ -54,6 +62,8 @@ test_that("a user key that passes validation is accepted and passed explicitly",
     .package = "tidycensus"
   )
 
+  local_offline_app_startup()
+
   shiny::testServer(app_server, {
     session$setInputs(api_key = "  user-key  ", submit_key = 1)
 
@@ -70,6 +80,8 @@ test_that("a user key that fails validation is rejected", {
     .package = "tidycensus"
   )
 
+  local_offline_app_startup()
+
   shiny::testServer(app_server, {
     session$setInputs(api_key = "bad-key", submit_key = 1)
 
@@ -84,6 +96,8 @@ test_that("validating a user key does not change the process-wide env var", {
     get_acs = function(...) data.frame(GEOID = "47", estimate = 1),
     .package = "tidycensus"
   )
+
+  local_offline_app_startup()
 
   shiny::testServer(app_server, {
     session$setInputs(api_key = "user-key", submit_key = 1)

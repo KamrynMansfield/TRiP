@@ -67,32 +67,25 @@ test_that("make_model_data_frame() returns NA rather than -Inf for zero values",
 
 model_vars <- c("[VRM]" = "log_vrm", "[Month]" = "factor(month)", "[Year]" = "year_cent")
 
-fit_fixture_model <- function(seed = 2, vars = model_vars) {
-  suppressWarnings(
-    create_regression_model(make_ridership_fixture(seed = seed), NULL, NULL, vars)
-  )
-}
+# With seed 2 neither the year trend nor the (pure-noise) month dummies are
+# significant, so selection prunes all the way down to VRM alone. Fitted once
+# and shared by the tests below.
+fixture_model <- suppressWarnings(
+  create_regression_model(make_ridership_fixture(seed = 2), NULL, NULL, model_vars)
+)
 
 test_that("create_regression_model() recovers the true VRM elasticity", {
-  model <- fit_fixture_model()
-
-  expect_s3_class(model, "fixest")
-  expect_equal(unname(coef(model)[["log_vrm"]]), 0.5, tolerance = 0.02)
+  expect_s3_class(fixture_model, "fixest")
+  expect_equal(unname(coef(fixture_model)[["log_vrm"]]), 0.5, tolerance = 0.02)
 })
 
 test_that("create_regression_model() prunes insignificant variables", {
-  # With seed 2 neither the year trend nor the (pure-noise) month dummies are
-  # significant, so selection prunes all the way down to VRM alone. This also
-  # guards the single-remaining-variable case, which used to crash.
-  model <- fit_fixture_model(seed = 2)
-
-  expect_identical(names(coef(model)), "log_vrm")
+  # Also guards the single-remaining-variable case, which used to crash.
+  expect_identical(names(coef(fixture_model)), "log_vrm")
 })
 
 test_that("create_regression_model() uses route fixed effects", {
-  model <- fit_fixture_model()
-
-  fe <- get_fe(model, "route_id")
+  fe <- get_fe(fixture_model, "route_id")
 
   expect_named(fe, c("group", "effect"))
   expect_setequal(fe$group, as.character(1:15))
@@ -114,10 +107,16 @@ test_that("create_regression_model() errors when no candidates remain", {
 
 # check_coefficients() only needs coef(); a stub keeps the sign cases explicit.
 fake_model <- function(coefs) structure(list(coefficients = coefs), class = "fake_model")
-coef.fake_model <- function(object, ...) object$coefficients
-registerS3method("coef", "fake_model", coef.fake_model)
 
-coef_table_data <- function(coefs) check_coefficients(fake_model(coefs), NULL)[["_data"]]
+local_fake_model_coef <- function(env = parent.frame()) {
+  local_mocked_s3_method("coef", "fake_model", function(object, ...) object$coefficients,
+                         frame = env)
+}
+
+coef_table_data <- function(coefs, extra_vars = NULL) {
+  local_fake_model_coef()
+  check_coefficients(fake_model(coefs), extra_vars)[["_data"]]
+}
 
 test_that("check_coefficients() passes coefficients with the expected sign", {
   result <- coef_table_data(c(log_vrm = 0.5, log_fare = -0.3))
@@ -146,10 +145,7 @@ test_that("check_coefficients() always warns about BRT", {
 })
 
 test_that("check_coefficients() labels agency-supplied variables", {
-  result <- check_coefficients(
-    fake_model(c(log_vrm = 0.5, log_stops = 0.1)),
-    c("Stops" = "log_stops")
-  )[["_data"]]
+  result <- coef_table_data(c(log_vrm = 0.5, log_stops = 0.1), c("Stops" = "log_stops"))
 
   expect_identical(result$Variable, c("VRM", "Stops"))
 })
@@ -167,8 +163,11 @@ forecast_fixture <- function(scenarios = make_scenario_fixture(), ...) {
   ))
 }
 
+# The default one-year forecast, computed once and shared by the tests below.
+fixture_forecast <- forecast_fixture()
+
 test_that("forecast_ridership() returns observed history plus three scenarios", {
-  result <- forecast_fixture()
+  result <- fixture_forecast
 
   expect_named(result, c("route_id", "year", "month", "avg_daily_upt",
                          "tot_weekday_upt", "forecast", "scenario", "date"))
@@ -178,7 +177,7 @@ test_that("forecast_ridership() returns observed history plus three scenarios", 
 })
 
 test_that("forecast_ridership() forecasts 12 months past the last observation", {
-  result <- forecast_fixture()
+  result <- fixture_forecast
 
   forecast_dates <- result$date[result$forecast]
   expect_identical(max(forecast_dates), as.Date("2024-12-01"))
@@ -193,7 +192,7 @@ test_that("forecast_ridership() can forecast five years ahead", {
 })
 
 test_that("forecast_ridership() applies the elasticity to scenario changes", {
-  result <- forecast_fixture()
+  result <- fixture_forecast
   route_1 <- result[result$route_id == "1", ]
 
   ref <- route_1$avg_daily_upt[route_1$scenario == "Observed" &
@@ -208,7 +207,7 @@ test_that("forecast_ridership() applies the elasticity to scenario changes", {
 })
 
 test_that("forecast_ridership() sums routes into all_routes", {
-  result <- forecast_fixture()
+  result <- fixture_forecast
   medium <- result[result$scenario == "Medium" & result$year == 2024 & result$month == 6, ]
 
   expect_equal(
@@ -219,7 +218,7 @@ test_that("forecast_ridership() sums routes into all_routes", {
 
 test_that("forecast_ridership() converts averages to monthly weekday totals", {
   withr::local_locale(c(LC_TIME = "C"))
-  result <- count_weekdays(forecast_fixture())
+  result <- count_weekdays(fixture_forecast)
 
   expect_equal(result$tot_weekday_upt, result$avg_daily_upt * result$weekdays_in_month)
 })

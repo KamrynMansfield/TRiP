@@ -27,7 +27,6 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           extra-packages: any::testthat, any::withr, any::pkgload
-          needs: check
 
       - name: Run tests
         run: testthat::test_local(reporter = "check", stop_on_failure = TRUE)

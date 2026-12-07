@@ -1139,12 +1139,6 @@ If these are the routes and counties you expected, you are ready for the next st
     req(data_check() == TRUE)
     req(api_is_valid() == TRUE)
 
-    # The key is passed explicitly to pull_acs_data() below rather than set
-    # with tidycensus::census_api_key(), which writes a process-wide env var
-    # and would let concurrent sessions on a shared server overwrite each
-    # other's key.
-    census_key <- key_rv()
-
     vrm_data <- processed_data()
 
     year_start <- min(vrm_data$year, na.rm = T)
@@ -1218,7 +1212,11 @@ If these are the routes and counties you expected, you are ready for the next st
                           )
 
                           incProgress(0.30, detail = "Pulling ACS data")
-                          pulled_acs <- pull_acs_data(county_sf = county_info, years = year_vals, key = census_key)
+                          # The key is passed explicitly rather than set with
+                          # tidycensus::census_api_key(), which writes a
+                          # process-wide env var that concurrent sessions on a
+                          # shared server would overwrite.
+                          pulled_acs <- pull_acs_data(county_sf = county_info, years = year_vals, key = key_rv())
 
                           if ("errors" %in% names(pulled_acs)){
                             showModal(
