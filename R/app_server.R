@@ -1043,7 +1043,6 @@ If these are the routes and counties you expected, you are ready for the next st
   # a typo is caught here rather than midway through the expensive pull.
   # also creates a variable showing the validation to use in a later check
   api_is_valid <- reactiveVal(if (has_server_census_key) TRUE else NULL)
-  observe({ print(api_is_valid()) })
   observeEvent(input$submit_key, {
 
     k <- trimws(input$api_key)

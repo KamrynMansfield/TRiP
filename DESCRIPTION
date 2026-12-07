@@ -28,7 +28,7 @@ Imports:
     readxl,
     sf,
     shiny,
-    tidycensus,
+    tidycensus (>= 2.0.0),
     tidytransit,
     tigris,
     units,
