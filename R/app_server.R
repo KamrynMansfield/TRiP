@@ -2294,8 +2294,7 @@ If these are the routes and counties you expected, you are ready for the next st
     bindEvent(input$go_to_export)
 
   # Handle the ZIP download
-  # Writes one PNG per route to a temp directory and zips them. The "-j" flag
-  # flattens the archive so it contains files rather than nested temp folders.
+  # One PNG per route, zipped without folder paths.
   output$download_plots <- downloadHandler(
     filename = function() {
       paste0("ridership_plots_", Sys.Date(), ".zip")
@@ -2304,14 +2303,9 @@ If these are the routes and counties you expected, you are ready for the next st
       req(forecast_df())
 
       forecast_df <- forecast_df()
-      routes <- c(unique(forecast_df$route_id),"all_routes")
 
-      files_to_zip <- get_files_to_zip(forecast_df, routes)
-
-      # Zip the files. 'file' is the target path Shiny provides for the final download.
-      # use zip::zip() or R's native utils::zip()
-      utils::zip(zipfile = file, files = files_to_zip, flags = "-j")
-      # Note: The "-j" flag junk-paths, meaning it zips just the files without keeping the absolute temp folder structure
+      # forecast_df already holds the "all_routes" total
+      write_plots_zip(forecast_df, unique(forecast_df$route_id), file)
     },
     contentType = "application/zip"
   )

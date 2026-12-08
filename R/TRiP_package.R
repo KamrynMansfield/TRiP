@@ -81,5 +81,5 @@
 #' @importFrom readr read_csv
 #' @importFrom readxl read_excel
 #' @importFrom writexl write_xlsx
-#' @importFrom utils head read.csv write.csv zip
+#' @importFrom utils head read.csv write.csv
 "_PACKAGE"

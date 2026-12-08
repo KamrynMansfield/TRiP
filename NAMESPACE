@@ -169,8 +169,7 @@ importFrom(units,set_units)
 importFrom(utils,
   head,
   read.csv,
-  write.csv,
-  zip
+  write.csv
 )
 importFrom(viridis,viridis)
 importFrom(writexl,write_xlsx)
