@@ -97,6 +97,54 @@ test_that("a worker process that fails gives a failure result, not an error", {
   expect_match(result$message, "connection reset")
 })
 
+test_that("a task in a worker has a time limit", {
+  seen <- NULL
+  local_mocked_bindings(
+    mirai = function(..., .timeout = NULL) {
+      seen <<- .timeout
+      promises::promise_resolve(list(ok = TRUE, value = 1))
+    },
+    .package = "mirai"
+  )
+  withr::local_envvar(TRIP_WORKERS = "1", TRIP_TASK_TIMEOUT_SEC = NA)
+
+  run_in_worker("worker_ping", list())
+  expect_identical(seen, 600 * 1000)
+
+  withr::local_envvar(TRIP_TASK_TIMEOUT_SEC = "30")
+  run_in_worker("worker_ping", list())
+  expect_identical(seen, 30 * 1000)
+})
+
+test_that("a worker that passes the time limit gives a failure result", {
+  skip_on_cran()
+  withr::local_envvar(TRIP_WORKERS = "1", TRIP_TASK_TIMEOUT_SEC = "60")
+  start_workers()
+  withr::defer(stop_workers())
+  wait_for_result <- function(promise) {
+    result <- NULL
+    promises::then(promise, function(value) result <<- value)
+    deadline <- Sys.time() + 60
+    while (is.null(result) && Sys.time() < deadline) later::run_now(0.1)
+    result
+  }
+
+  # the worker has loaded the package and answers
+  expect_true(wait_for_result(run_in_worker("worker_ping", list()))$ok)
+
+  withr::local_envvar(TRIP_TASK_TIMEOUT_SEC = "1")
+  started <- Sys.time()
+  result <- wait_for_result(run_in_worker("worker_ping", list(delay_sec = 20)))
+
+  expect_false(result$ok)
+  expect_identical(result$step, "worker")
+  expect_lt(as.numeric(Sys.time() - started, units = "secs"), 10)
+
+  # the worker is free again for the next task
+  withr::local_envvar(TRIP_TASK_TIMEOUT_SEC = "60")
+  expect_true(wait_for_result(run_in_worker("worker_ping", list()))$ok)
+})
+
 # --- fit_default_model() and forecast_saved_scenarios() -------------------------
 
 test_that("fit_default_model() fits the stepwise model", {

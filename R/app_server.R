@@ -80,6 +80,41 @@ app_server <- function(input, output, session){
   server_census_key <- trimws(Sys.getenv("CENSUS_API_KEY"))
   has_server_census_key <- nzchar(server_census_key)
 
+  # --- Background tasks -----------------------------------------------------
+  # One R process serves all sessions, so the slow steps (the Census pull, the
+  # gas price pull, model fitting and forecasting) run in worker processes
+  # (see workers.R). Each step is an ExtendedTask: the observer that starts it
+  # returns at once, and a second observer handles the result when it arrives.
+  # The result is always a list from worker_call(): `ok`, then `value` or
+  # `step` and `message`.
+
+  # Counts the changes to the uploaded files. A task records the count when it
+  # starts. If the count is different when the result arrives, the result is
+  # for files that the user replaced, and it is discarded.
+  inputs_generation <- reactiveVal(0)
+  observeEvent(list(input$upload_data, input$upload_routes), {
+    inputs_generation(isolate(inputs_generation()) + 1)
+  }, ignoreInit = TRUE, priority = 100)
+
+  new_task <- function(fn_name) {
+    ExtendedTask$new(function(args, generation = NULL) {
+      promises::then(run_in_worker(fn_name, args), function(result) {
+        result$generation <- generation
+        result
+      })
+    })
+  }
+
+  is_stale <- function(result) {
+    !identical(result$generation, isolate(inputs_generation()))
+  }
+
+  census_task       <- new_task("prepare_census_data") |> bslib::bind_task_button("get_acs")
+  gas_task          <- new_task("get_gas_data")
+  model_task        <- new_task("fit_default_model")
+  forced_model_task <- new_task("create_regression_model_forced") |> bslib::bind_task_button("run_model_forced")
+  forecast_task     <- new_task("forecast_saved_scenarios") |> bslib::bind_task_button("buttonRun")
+
   #### 1. SCREENING ####
 
   # Evaluates the three screening questions and returns both a flag and the
@@ -951,21 +986,32 @@ If these are the routes and counties you expected, you are ready for the next st
 
     reg_code <- get_eia_region_code(cs)
 
-    result <- tryCatch(
-      get_gas_data(start_month, start_year, end_month, end_year,
-                   api_key, region = reg_code, product = "EPM0"),
-      error = function(e) {
-        log_error("gas_prices", e, session, region = reg_code)
-        showNotification(
-          "Gas price data is not available at this time. The model will not use gas price.",
-          type = "warning",
-          duration = 8
-        )
-        NULL
-      }
+    gas_task$invoke(
+      list(start_month = start_month, start_year = start_year,
+           end_month = end_month, end_year = end_year,
+           api_key = api_key, region = reg_code, product = "EPM0"),
+      generation = inputs_generation()
     )
+  })
 
-    gas(result)
+  # The gas prices arrived (or the request failed).
+  observeEvent(gas_task$result(), {
+    result <- gas_task$result()
+
+    if (is_stale(result)) return()
+
+    if (!result$ok) {
+      log_error("gas_prices", result$message, session)
+      showNotification(
+        "Gas price data is not available at this time. The model will not use gas price.",
+        type = "warning",
+        duration = 8
+      )
+      gas(NULL)
+      return()
+    }
+
+    gas(result$value)
   })
 
 
@@ -1133,39 +1179,49 @@ If these are the routes and counties you expected, you are ready for the next st
       year_vals <- (max_acs_year - 1):year_end_val
     }
 
-    # prepare_census_data() runs the geography pipeline. A step that fails
-    # stops with a trip_step_error. The cause goes to the server log and to the
-    # user, and the session continues.
-    res <- tryCatch(
-      withProgress(message = "Organizing Census Data...",
-                   detail = "this could take a minute or two", value = 0, {
-                     incProgress(0.05, detail = "Starting process")
-                     prepare_census_data(
-                       route_geom  = route_geom,
-                       county_info = county_info,
-                       years       = year_vals,
-                       start_month = month_start,
-                       end_month   = month_end,
-                       key         = key_rv(),
-                       progress    = function(amount, detail) incProgress(amount, detail = detail)
-                     )
-                   }),
-      trip_step_error = function(e) {
-        log_error(e$step, e, session)
-        showModal(census_error_modal(e, has_server_census_key))
-        NULL
-      },
-      error = function(e) {
-        log_error("census", e, session)
-        showModal(census_error_modal(e, has_server_census_key))
-        NULL
-      }
+    # prepare_census_data() runs the geography pipeline in a worker process.
+    # This observer returns at once, and the observer below handles the result.
+    showNotification(
+      "Getting Census data. This can take one to two minutes.",
+      id = "census_progress",
+      type = "message",
+      duration = NULL
     )
 
-    if (is.null(res)) return()
+    census_task$invoke(
+      list(route_geom  = route_geom,
+           county_info = county_info,
+           years       = year_vals,
+           start_month = month_start,
+           end_month   = month_end,
+           key         = key_rv()),
+      generation = inputs_generation()
+    )
+  })
 
-    # cache the finished ACS data and move the user on to Model Creation
-    acs_data(res)  # store result so outputs can use it
+  # The Census data arrived (or a step failed). A step that fails gives a
+  # result with the step name and the cause. The cause goes to the server log
+  # and to the user, and the session continues.
+  observeEvent(census_task$result(), {
+    removeNotification("census_progress")
+    result <- census_task$result()
+
+    if (is_stale(result)) {
+      log_info("census", "Result discarded: the uploaded files changed during the request", session)
+      return()
+    }
+
+    if (!result$ok) {
+      # an error that is not from a known step has the function name as its step
+      step <- if (identical(result$step, "prepare_census_data")) "census" else result$step
+      error <- step_error(step, result$message)
+      log_error(step, error, session)
+      showModal(census_error_modal(error, has_server_census_key))
+      return()
+    }
+
+    # keep the finished ACS data and move the user on to Model Creation
+    acs_data(result$value)
 
     ok_to_run_model(TRUE)
     bslib::nav_select("main_nav", "pan_4")
@@ -1197,14 +1253,13 @@ If these are the routes and counties you expected, you are ready for the next st
   #### 4. MODEL CREATION ####
   # get first model after user inputs the files
   # The default model: every available variable is offered to
-  # create_regression_model(), which prunes back to a 10% significance
-  # threshold. The named vector below is the full candidate set, with display
-  # labels as names.
-  first_model <- reactive({ # first model
+  # fit_default_model(), which prunes back to a 10% significance threshold.
+  # The named vector below is the full candidate set, with display labels as
+  # names. The model is fitted in a worker process each time its inputs change.
+  observe({
     req(input$upload_data$datapath)
     req(ok_to_run_model())
 
-    acs <- NULL
     vars <- c("[VRM]" = "log_vrm",
               "[Month]" = "factor(month)",
               "[Year]" = "year_cent",
@@ -1218,7 +1273,6 @@ If these are the routes and counties you expected, you are ready for the next st
     }
 
     if (!is.null(acs_data())){
-      acs <- acs_data()
       vars <- c(vars,
                 "[Total Workers]" = "log_workers_16_over",
                 "[% No Vehicle Households]" = "log_perc_hshlds_noveh",
@@ -1235,35 +1289,30 @@ If these are the routes and counties you expected, you are ready for the next st
 
     vars <- c(vars, addnl_vars())
 
-    xl_data <- processed_data()
-    fare_tbl <- fare_tbl()
-    gas <- gas()
+    model_task$invoke(list(
+      data_xlsx = processed_data(),
+      acs_data = acs_data(),
+      gas_data = gas(),
+      variables = vars,
+      fare_df = fare_tbl()
+    ))
+  })
 
+  # a model that cannot be fitted goes to the server log one time
+  observeEvent(model_task$result(), {
+    result <- model_task$result()
+    if (!result$ok) log_error(result$step, result$message, session)
+  })
 
-    mod <- create_regression_model(data_xlsx = xl_data,
-                            acs_data = acs,
-                            gas_data = gas,
-                            variables = vars,
-                            fare_df = fare_tbl)
+  # The default model. While the worker fits it, this reactive is silent (as
+  # with req()), so the outputs that use it stay empty.
+  first_model <- reactive({
+    req(input$upload_data$datapath)
+    req(ok_to_run_model())
 
-    if (!"log_vrm" %in% names(mod$coefficients)){
-      variables_used <- c(names(mod$coefficients), "log_vrm")
-
-      if (TRUE %in% grepl("month",variables_used)){
-        vars <- c(variables_used[grepl("month",variables_used) == FALSE], "factor(month)")
-      } else{
-        vars <- variables_used
-      }
-
-      mod <- create_regression_model_forced(data_xlsx = xl_data,
-                                     acs_data = acs,
-                                     gas_data = gas(),
-                                     variables = vars,
-                                     fare_df = fare_tbl)
-    }
-
-    mod
-
+    result <- model_task$result()
+    validate(need(result$ok, paste("Unable to create the model:", result$message)))
+    result$value
   })
 
   # Renders the default model's coefficient table: raw names swapped for
@@ -1466,13 +1515,37 @@ If these are the routes and counties you expected, you are ready for the next st
                  req(good_data() == TRUE)
                  req(input$upload_data$datapath)
 
-                 mod <- create_regression_model_forced(data_xlsx = processed_data(),
-                                                       acs_data = acs_data(),
-                                                       gas_data = gas(),
-                                                       variables = input$variables_forced,
-                                                       fare_df = fare_tbl())
-                 model_forced(mod)
+                 forced_model_task$invoke(
+                   list(data_xlsx = processed_data(),
+                        acs_data = acs_data(),
+                        gas_data = gas(),
+                        variables = input$variables_forced,
+                        fare_df = fare_tbl()),
+                   generation = inputs_generation()
+                 )
                })
+
+  # The alternative model arrived (or could not be fitted).
+  observeEvent(forced_model_task$result(), {
+    result <- forced_model_task$result()
+
+    if (is_stale(result)) return()
+
+    if (!result$ok) {
+      log_error(result$step, result$message, session)
+      showModal(
+        modalDialog(
+          title = "ERROR",
+          easy_close = TRUE,
+          "Unable to create the alternative model with the selected variables.",
+          error_detail(result$message)
+        )
+      )
+      return()
+    }
+
+    model_forced(result$value)
+  })
 
 
   # show the coefficients that were generated from regression model function
@@ -2091,15 +2164,12 @@ If these are the routes and counties you expected, you are ready for the next st
 
   missing_forecasts <- reactiveVal(NULL)
 
-  # The forecast run. Routes that share identical Low/Mid/High assumptions are
-  # grouped and forecast together (one call per distinct assumption set rather
-  # than one per route), then the results are filtered back down to the routes
-  # in each group and stacked.
+  # The forecast run. This observer checks the saved scenarios and starts
+  # forecast_saved_scenarios() in a worker process.
   #
-  # Note the guard near the bottom: the forecast only runs when every route has
-  # saved assumptions, otherwise final_df is NULL and the downstream outputs
-  # stay empty.
-  forecast_df <- eventReactive(input$buttonRun, {
+  # If some routes have no saved scenario, the forecast still runs for the
+  # routes that have one, and a dialog asks the user to confirm.
+  observeEvent(input$buttonRun, {
 
     req(final_coefs())
     req(!is.null(v$data))
@@ -2108,28 +2178,6 @@ If these are the routes and counties you expected, you are ready for the next st
     saved_predictions <- saved$by_route
 
     routes <- routes()
-
-    coefs <- final_coefs()
-    acs <- acs_data()
-
-    processed_data <- processed_data()
-
-    # Collapse each route's assumptions into a single string per scenario, then
-    # assign a shared group ID to routes whose strings all match.
-    grouped_routes <- saved_predictions |>
-      group_by(Route) |>
-      summarize(low = paste(Low.Estimate, collapse = ", "),
-                mid = paste(Mid.Estimate, collapse = ", "),
-                high = paste(High.Estimate, collapse = ", ")) |>
-      ungroup() |>
-      group_by(low, mid, high) |>
-      mutate(route_group_id = cur_group_id()) |>
-      ungroup() |>
-      select(Route, route_group_id)
-
-    grouped_predictions <- saved_predictions |>
-      left_join(grouped_routes, by = join_by(Route))
-
 
     if (length(unique(saved_predictions$Route)) < length(routes)){
       num_predicted_routes <- length(unique(saved_predictions$Route))
@@ -2152,53 +2200,39 @@ If these are the routes and counties you expected, you are ready for the next st
       missing_forecasts(NULL)
     }
 
-    forecast_dfs <- list()
-    for (group_id in unique(grouped_predictions$route_group_id)){
-      filtered_grouped_predictions <- grouped_predictions |>
-        filter(route_group_id == group_id)
+    forecast_task$invoke(list(
+      coefs = final_coefs(),
+      data_xlsx = processed_data(),
+      acs_data = acs_data(),
+      gas_data = gas(),
+      saved_scenarios = saved_predictions,
+      five_year = input$select_1_or_5 != "one"
+    ))
+  })
 
-      one_route_in_group <- filtered_grouped_predictions$Route[[1]]
+  # a forecast that fails goes to the server log and to the user
+  observeEvent(forecast_task$result(), {
+    result <- forecast_task$result()
 
-      scenario_df <- grouped_predictions |>
-        filter(Route == one_route_in_group)
-
-      if (input$select_1_or_5 == "one"){
-        fiveyear <- FALSE
-      } else{
-        fiveyear <- TRUE
-      }
-
-      df_unfiltered <- forecast_ridership(coefs = coefs,
-                                          data_xlsx = processed_data,
-                                          acs_data = acs,
-                                          gas_data = gas(),
-                                          scenario_inputs_df = scenario_df,
-                                          start_year = NULL,
-                                          start_month = NULL,
-                                          # brt_df = brt_tbl(),
-                                          five_year = fiveyear)
-
-
-      df <- df_unfiltered |>
-        filter(route_id %in% unique(filtered_grouped_predictions$Route))
-
-      forecast_dfs[[as.character(group_id)]] <- df
+    if (!result$ok) {
+      log_error(result$step, result$message, session)
+      showModal(
+        modalDialog(
+          title = "ERROR",
+          easy_close = TRUE,
+          "Unable to create the forecast.",
+          error_detail(result$message)
+        )
+      )
     }
+  })
 
-    final_df <- bind_rows(forecast_dfs)
-
-    # system-wide totals, recomputed after the per-group forecasts are stacked
-    df_all_routes <- final_df |>
-      summarize(route_id = "all_routes",
-                avg_daily_upt = sum(avg_daily_upt, na.rm = T),
-                tot_weekday_upt = sum(tot_weekday_upt, na.rm = T),
-                .by = c(year, month, scenario)) |>
-      mutate(date = ym(paste(year, month,sep = "/")))
-
-    final_df <- bind_rows(final_df, df_all_routes)
-
-    final_df
-
+  # The forecast. While the worker runs it, this reactive is silent (as with
+  # req()), so the outputs that use it stay empty.
+  forecast_df <- reactive({
+    result <- forecast_task$result()
+    validate(need(result$ok, paste("Unable to create the forecast:", result$message)))
+    result$value
   })
 
   # Advances to the Visualization tab if all the routes have a forecast
@@ -2217,8 +2251,7 @@ If these are the routes and counties you expected, you are ready for the next st
 
 
   #### 7. VISUALIZATION PAGE ####
-  observeEvent(input$buttonRun, {
-    req(forecast_df())
+  observeEvent(forecast_df(), {
 
     # If possible, get routes as numbers to arrange
     # the routes in numerical order
@@ -2251,7 +2284,7 @@ If these are the routes and counties you expected, you are ready for the next st
       choices = route_choices,
       selected = "all_routes"
     )
-  }, ignoreInit = TRUE)
+  })
 
   # redraws whenever the user picks a different route from the dropdown
   output$viz_plot <- renderPlot({
