@@ -2300,7 +2300,10 @@ If these are the routes and counties you expected, you are ready for the next st
     bindEvent(input$go_to_export)
 
   # Handle the ZIP download
-  # One PNG per route, zipped without folder paths.
+  # One PNG per route, zipped without folder paths. A large agency has more
+  # than 100 plots, which take many seconds to draw, so a worker process draws
+  # them. The worker writes the zip to `file`, and the download starts when the
+  # promise resolves.
   output$download_plots <- downloadHandler(
     filename = function() {
       paste0("ridership_plots_", Sys.Date(), ".zip")
@@ -2310,8 +2313,21 @@ If these are the routes and counties you expected, you are ready for the next st
 
       forecast_df <- forecast_df()
 
-      # forecast_df already holds the "all_routes" total
-      write_plots_zip(forecast_df, unique(forecast_df$route_id), file)
+      promises::then(
+        # forecast_df already holds the "all_routes" total
+        run_in_worker("write_plots_zip", list(
+          forecast_df = forecast_df,
+          routes = unique(forecast_df$route_id),
+          zipfile = file
+        )),
+        function(result) {
+          if (!result$ok) {
+            log_error("plots_zip", result$message, session)
+            stop("Unable to create the plots: ", result$message)
+          }
+          invisible(NULL)
+        }
+      )
     },
     contentType = "application/zip"
   )
