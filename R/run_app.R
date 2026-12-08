@@ -10,9 +10,11 @@
 #' visualization, and export.
 #'
 #' Shiny caps uploads at 5 MB by default, which rejects most real GTFS feeds,
-#' so the cap is raised to 200 MB unless `shiny.maxRequestSize` is already set
-#' (for example by the deployment). [get_gtfs_routes()] streams the feed, so
-#' large uploads don't need a matching amount of memory.
+#' so the cap is raised to 100 MB unless `shiny.maxRequestSize` is already
+#' set. The `TRIP_MAX_UPLOAD_MB` environment variable sets a different cap.
+#' 100 MB is the largest request that Cloudflare lets through on its Free and
+#' Pro plans. [get_gtfs_routes()] streams the feed, so large uploads don't
+#' need a matching amount of memory.
 #'
 #' The slow steps (the Census pull, the gas price pull, model fitting and
 #' forecasting) run in worker processes, so that one user does not block the
@@ -39,7 +41,7 @@
 #' @export
 run_app <- function(...) {
   if (is.null(getOption("shiny.maxRequestSize"))) {
-    options(shiny.maxRequestSize = 200 * 1024^2)
+    options(shiny.maxRequestSize = max_upload_mb() * 1024^2)
   }
 
   shiny::shinyApp(
@@ -56,4 +58,12 @@ run_app <- function(...) {
     },
     ...
   )
+}
+
+# The upload limit in MB: TRIP_MAX_UPLOAD_MB, or 100 if the variable is not
+# set or is not a whole number larger than 0.
+max_upload_mb <- function() {
+  raw <- Sys.getenv("TRIP_MAX_UPLOAD_MB", "100")
+  if (!grepl("^[1-9][0-9]*$", raw)) return(100)
+  as.numeric(raw)
 }

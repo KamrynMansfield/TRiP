@@ -118,6 +118,7 @@ The app reads its settings from environment variables.
 | `TRIP_TASK_TIMEOUT_SEC` | No | `600` | The time limit for one slow step, in seconds. |
 | `TRIP_CACHE_DIR` | No | The R user cache. `/var/cache/trip` in the image. | The directory for cached Census data. |
 | `TRIP_CACHE_MAX_MB` | No | `1024` | The maximum size of the Census cache, in MB. |
+| `TRIP_MAX_UPLOAD_MB` | No | `100` | The maximum size of one uploaded file, in MB. |
 | `PORT` | No | `10000` | The port that the app listens on in the image. Render sets it. |
 
 ### If There Is No Census Key on the Server
@@ -224,7 +225,8 @@ These are the times of the slow steps for the two agencies:
 
 ### Upload Limit
 
-A user can upload files of up to 200 MB each.
+A user can upload files of up to 100 MB each. `TRIP_MAX_UPLOAD_MB` sets a different limit.
+100 MB is the largest request that Cloudflare lets through on its Free and Pro plans.
 `run_app()` sets this limit with the `shiny.maxRequestSize` option.
 If that option is set before `run_app()` is called, the app does not change it.
 
