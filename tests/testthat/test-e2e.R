@@ -13,6 +13,11 @@ test_that("an agency can go from the screening questions to the exported forecas
   )
   withr::defer(app$stop())
 
+  # The health check answers while the app runs.
+  health <- httr::GET(paste0(sub("/$", "", app$get_url()), "/healthz"))
+  expect_identical(httr::status_code(health), 200L)
+  expect_identical(httr::content(health, as = "text", encoding = "UTF-8"), "ok")
+
   # 1. Screening, and 2. Ridership upload
   go_to_gtfs_step(app, csv_path)
 
