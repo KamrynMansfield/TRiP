@@ -119,6 +119,17 @@ test_that("worker_call() stops a function that passes the time limit", {
   expect_true(worker_call("worker_ping", list(delay_sec = 1.5), timeout_sec = 60)$ok)
 })
 
+test_that("worker_call() reports a time limit that arrives as an interrupt", {
+  # During a request to another server, R signals the time limit as an
+  # interrupt and not as an error.
+  local_mocked_bindings(worker_ping = function(...) rlang::interrupt())
+
+  result <- worker_call("worker_ping", list(), timeout_sec = 30)
+
+  expect_false(result$ok)
+  expect_match(result$message, "time limit of 30 seconds")
+})
+
 test_that("run_in_worker() gives the time limit to the worker", {
   seen <- NULL
   local_mocked_bindings(
