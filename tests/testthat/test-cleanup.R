@@ -19,19 +19,6 @@ test_that("the duplicate counties file is not shipped with the package", {
   expect_s3_class(us_counties, "sf")
 })
 
-# One square tract around a short route in Nashville, TN.
-tract_fixture <- function() {
-  square <- sf::st_polygon(list(rbind(
-    c(-86.80, 36.15), c(-86.76, 36.15), c(-86.76, 36.18), c(-86.80, 36.18), c(-86.80, 36.15)
-  )))
-  sf::st_sf(GEOID = "47037000100", year = 2023, geometry = sf::st_sfc(square, crs = 4326))
-}
-
-route_fixture <- function() {
-  line <- sf::st_linestring(rbind(c(-86.79, 36.16), c(-86.77, 36.17)))
-  sf::st_sf(route_id = "1", geometry = sf::st_sfc(line, crs = 4326))
-}
-
 test_that("create_intersecting_tract_percentages() restores the s2 setting", {
   # put the setting of this R session back one time, after the two runs
   original <- sf::sf_use_s2()

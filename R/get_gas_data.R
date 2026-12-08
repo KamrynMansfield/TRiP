@@ -11,34 +11,19 @@
 #'   Defaults to U.S. average.
 #' @param product EIA product code: "EPMR" = regular grade, "EPMM" = midgrade,
 #'   "EPMP" = premium, "EPM0" = all grades. Defaults to all_grades.
+#' @param timeout_sec The number of seconds to wait for the EIA API.
 #'
-#' @return tibble with columns: gas_price, month, year
+#' @return tibble with columns: gas_price, month, year. The function stops
+#'   with an error if the EIA API cannot be reached, refuses the request, or
+#'   returns no data. The caller logs the error.
 get_gas_data <- function(start_month,
                          start_year,
                          end_month,
                          end_year,
                          api_key,
                          region = "NUS",
-                         product = "EPM0") {
-
-  # check to see if the api can be accessed
-  test_url <- "https://api.eia.gov/v2/petroleum/pri/gnd/data/"
-
-  timeout_sec <- 5
-
-  resp <- tryCatch(
-    GET(test_url,
-        query = list(
-          api_key = api_key,
-          frequency = "weekly",
-          `data[0]` = "value",
-          length = 1
-        ),
-        timeout(timeout_sec)),
-    error = function(e) NULL
-  )
-
-  if (is.null(resp)) return(NULL)
+                         product = "EPM0",
+                         timeout_sec = 30) {
 
   # EIA expects YYYY-MM formatted start/end dates
   start_date <- sprintf("%04d-%02d", start_year, start_month)
@@ -60,8 +45,9 @@ get_gas_data <- function(start_month,
     length               = 5000
   )
 
-  resp <- httr::GET(base_url, query = query_params)
-  httr::warn_for_status(resp, task = "retrieve data from EIA API")
+  # A slow EIA API must not hold the request open without limit.
+  resp <- GET(base_url, query = query_params, timeout(timeout_sec))
+  httr::stop_for_status(resp, task = "retrieve data from EIA API")
 
   parsed <- jsonlite::fromJSON(
     httr::content(resp, as = "text", encoding = "UTF-8"),
@@ -70,9 +56,9 @@ get_gas_data <- function(start_month,
 
   df <- parsed$response$data
 
-  if (is.null(df) || nrow(df) == 0) {
-    warning("No data returned from EIA API for the specified parameters.")
-    return(NULL)
+  if (is.null(df) || NROW(df) == 0) {
+    stop("No data returned from EIA API for region ", region, ", ",
+         start_date, " to ", end_date, ".", call. = FALSE)
   }
 
   out <- tibble::tibble(

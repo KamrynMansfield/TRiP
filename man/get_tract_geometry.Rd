@@ -15,20 +15,21 @@ get_tract_geometry(state_fips, county_fips, years)
 }
 \value{
 An sf object of the requested tract boundaries that have been
-validated using \code{st_make_valid}, with an added \code{year} column. Returns
-\code{NULL} if any requested year failed to download or came back empty.
+validated using \code{st_make_valid}, with an added \code{year} column.
 }
 \description{
 This function uses the tigris package to retrieve the census tract boundaries
 for every requested year and stacks them into a single \code{sf} object with a
 \code{year} column. Because tract boundaries are redrawn between vintages, each
 year must be fetched separately and later joined to ACS data of the same year.
+Each year that downloads is kept in the Census cache, so a later call for the
+same counties and year does not download it again.
 }
 \details{
 Any failure (no internet, a Census.gov outage, an unreleased vintage, or an
-empty result) causes the function to return \code{NULL} rather than partial data.
-\code{app_server()} checks for that \code{NULL} and shows the user a modal explaining
-the likely causes.
+empty result) stops the function with an error that gives the year and the
+cause. The function does not return partial data. The cause is also written
+to the server log.
 }
 \examples{
 \dontrun{

@@ -38,7 +38,11 @@ Imports:
     jsonlite,
     purrr,
     httr,
-    zip
+    zip,
+    cachem,
+    rlang,
+    mirai (>= 2.2.0),
+    promises
 URL: https://github.com/KamrynMansfield/TRiP, https://kamrynmansfield.github.io/TRiP/
 BugReports: https://github.com/KamrynMansfield/TRiP/issues
 Depends: 
@@ -49,6 +53,8 @@ Suggests:
     knitr,
     rmarkdown,
     lwgeom,
+    later,
+    pkgload,
     testthat (>= 3.3.2),
     withr
 Config/testthat/edition: 3

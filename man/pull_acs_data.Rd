@@ -17,14 +17,17 @@ default) uses the \code{CENSUS_API_KEY} environment variable.}
 \value{
 A named list with one element per year holding a long-format
 \code{tidycensus} data frame (with geometry), plus a final \code{errors} element
-listing any years that failed to download. \code{app_server()} checks for a
-non-empty \code{errors} element and warns the user rather than proceeding.
+listing any years that failed to download. The \code{error_messages}
+attribute gives the cause for each failed year, and each cause is also
+written to the server log. Check for an \code{errors} element before you use
+the list.
 }
 \description{
 Downloads the fixed set of ACS 5-year variables the TRiP model relies on, at
 the census tract level, for every county the routes pass through. One API
 call is made per year so that each year can be matched to the tract vintage
-of the same year.
+of the same year. Each year that downloads is kept in the Census cache, so a
+later call for the same counties and year does not use the API.
 }
 \details{
 Requires a Census API key: either pass one as \code{key}, or leave \code{key} as

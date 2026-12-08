@@ -24,6 +24,12 @@ Shiny caps uploads at 5 MB by default, which rejects most real GTFS feeds,
 so the cap is raised to 200 MB unless \code{shiny.maxRequestSize} is already set
 (for example by the deployment). \code{\link[=get_gtfs_routes]{get_gtfs_routes()}} streams the feed, so
 large uploads don't need a matching amount of memory.
+
+The slow steps (the Census pull, the gas price pull, model fitting and
+forecasting) run in worker processes, so that one user does not block the
+other users of the same R process. The \code{TRIP_WORKERS} environment variable
+sets the number of worker processes. The default is 2, and 0 runs the slow
+steps in the server process.
 }
 \examples{
 \dontrun{
