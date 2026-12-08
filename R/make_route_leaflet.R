@@ -70,7 +70,8 @@ make_route_leaflet <- function(routes_sf, county_sf = NULL){
       ) |>
 
       # county outlines drawn first so they sit beneath the routes
-      addPolygons(data = county_sf, color = "grey", weight = 2) |>
+      # the county layer is NAD83; leaflet draws WGS 84 and warns about others
+      addPolygons(data = st_transform(county_sf, 4326), color = "grey", weight = 2) |>
 
       # Draw routes
       addPolylines(

@@ -122,6 +122,59 @@ test_that("prepare_census_data() fails at the ACS step when a year does not down
   expect_match(conditionMessage(err), "2023: Invalid Key")
 })
 
+# --- Gas prices -----------------------------------------------------------------
+
+fake_response <- function(status, body = "{}") {
+  structure(
+    list(
+      url = "https://api.eia.gov/v2/petroleum/pri/gnd/data/?api_key=eia-key",
+      status_code = status,
+      headers = list(`content-type` = "application/json"),
+      content = charToRaw(body)
+    ),
+    class = "response"
+  )
+}
+
+test_that("get_gas_data() stops when the EIA API refuses the request", {
+  local_mocked_bindings(GET = function(...) fake_response(403L))
+
+  expect_error(get_gas_data(1, 2022, 12, 2023, "eia-key"), "HTTP 403")
+})
+
+test_that("get_gas_data() stops when the EIA API cannot be reached", {
+  local_mocked_bindings(GET = function(...) stop("Could not resolve host: api.eia.gov"))
+
+  expect_error(get_gas_data(1, 2022, 12, 2023, "eia-key"), "Could not resolve host")
+})
+
+test_that("get_gas_data() stops when the EIA API returns no data", {
+  local_mocked_bindings(GET = function(...) fake_response(200L, '{"response": {"data": []}}'))
+
+  expect_error(get_gas_data(1, 2022, 12, 2023, "eia-key", region = "R10"), "No data returned.*R10")
+})
+
+test_that("get_gas_data() returns the monthly prices in date order", {
+  body <- '{"response": {"data": [
+    {"period": "2022-02", "value": "3.61"},
+    {"period": "2022-01", "value": "3.41"}
+  ]}}'
+  local_mocked_bindings(GET = function(...) fake_response(200L, body))
+
+  result <- get_gas_data(1, 2022, 2, 2022, "eia-key")
+
+  expect_identical(result$month, c(1, 2))
+  expect_identical(result$gas_price, c(3.41, 3.61))
+})
+
+# --- The route map --------------------------------------------------------------
+
+test_that("make_route_leaflet() draws NAD83 counties without a datum warning", {
+  counties <- sf::st_transform(tract_fixture(), sf::st_crs(us_counties))
+
+  expect_no_warning(make_route_leaflet(route_fixture(), counties))
+})
+
 # --- The app --------------------------------------------------------------------
 
 test_that("a GTFS zip with a missing file tells the user which file", {

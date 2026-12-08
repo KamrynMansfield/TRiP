@@ -11,7 +11,8 @@ get_gas_data(
   end_year,
   api_key,
   region = "NUS",
-  product = "EPM0"
+  product = "EPM0",
+  timeout_sec = 30
 )
 }
 \arguments{
@@ -30,9 +31,13 @@ Defaults to U.S. average.}
 
 \item{product}{EIA product code: "EPMR" = regular grade, "EPMM" = midgrade,
 "EPMP" = premium, "EPM0" = all grades. Defaults to all_grades.}
+
+\item{timeout_sec}{The number of seconds to wait for the EIA API.}
 }
 \value{
-tibble with columns: gas_price, month, year
+tibble with columns: gas_price, month, year. The function stops
+with an error if the EIA API cannot be reached, refuses the request, or
+returns no data. The caller logs the error.
 }
 \description{
 See \href{https://www.eia.gov/opendata/}{EIA Open Data} page for more info.

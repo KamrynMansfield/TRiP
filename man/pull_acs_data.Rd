@@ -17,8 +17,10 @@ default) uses the \code{CENSUS_API_KEY} environment variable.}
 \value{
 A named list with one element per year holding a long-format
 \code{tidycensus} data frame (with geometry), plus a final \code{errors} element
-listing any years that failed to download. \code{app_server()} checks for a
-non-empty \code{errors} element and warns the user rather than proceeding.
+listing any years that failed to download. The \code{error_messages}
+attribute gives the cause for each failed year, and each cause is also
+written to the server log. Check for an \code{errors} element before you use
+the list.
 }
 \description{
 Downloads the fixed set of ACS 5-year variables the TRiP model relies on, at

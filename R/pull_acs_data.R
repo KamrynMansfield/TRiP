@@ -28,8 +28,10 @@
 #'
 #' @returns A named list with one element per year holding a long-format
 #'   `tidycensus` data frame (with geometry), plus a final `errors` element
-#'   listing any years that failed to download. `app_server()` checks for a
-#'   non-empty `errors` element and warns the user rather than proceeding.
+#'   listing any years that failed to download. The `error_messages`
+#'   attribute gives the cause for each failed year, and each cause is also
+#'   written to the server log. Check for an `errors` element before you use
+#'   the list.
 #' @export
 #'
 #' @examples
@@ -48,6 +50,7 @@ pull_acs_data <- function(county_sf, years = 2024, key = NULL){
   vars <- c("B08006_001", "B08006_017", "B08006_016", "B08006_002", "B08006_008", "B08006_014", "B08006_015", "S0802_C01_039", "S0802_C01_040", "S0802_C01_037", "S0802_C01_001", "S0802_C01_010", "S0802_C01_093","DP05_0001", "S2301_C02_001", "S2301_C03_001", "S2301_C04_001", "B08201_001", "B08201_002")
 
   errors <- c() # start empty vector to store any errors
+  error_messages <- character() # the cause of each error, named by year
   year_list <- list() # start empty list to store acs tables
   # loop through each year to get a table for each year
   for (year in years){
@@ -69,7 +72,8 @@ pull_acs_data <- function(county_sf, years = 2024, key = NULL){
 
     }, error = function(e) {
       # log the cause (e.g. a rejected API key) so it shows in the server logs
-      message("get_acs() failed for ", year, ": ", conditionMessage(e))
+      log_error("acs", e, year = year)
+      error_messages[[as.character(year)]] <<- redact_secrets(conditionMessage(e))
       return(NULL)
     })
 
@@ -89,6 +93,7 @@ pull_acs_data <- function(county_sf, years = 2024, key = NULL){
   # would try to bind that character vector as if it were a data frame, so
   # callers must check for errors before passing the list along.
     year_list[["errors"]] <- errors
+    attr(year_list, "error_messages") <- error_messages
 
   return(year_list)
 }

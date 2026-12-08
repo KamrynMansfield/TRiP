@@ -49,16 +49,17 @@ app_server <- function(input, output, session){
         get_max_acs_year()
       },
       warning = function(w) {
-        message("get_max_acs_year() warning: ", conditionMessage(w), " -- defaulting to 2024")
+        log_error("startup", paste("get_max_acs_year() warning, defaulting to 2024:", conditionMessage(w)), session)
         2024
       },
       error = function(e) {
-        message("get_max_acs_year() failed: ", conditionMessage(e), " -- defaulting to 2024")
+        log_error("startup", paste("get_max_acs_year() failed, defaulting to 2024:", conditionMessage(e)), session)
         2024
       }
     )
   } else{
     max_acs_year <- 2024
+    log_error("startup", "The Census API is not reachable", session)
     showModal(
       modalDialog(
         title = "ERROR",
@@ -799,9 +800,10 @@ app_server <- function(input, output, session){
   #### 3. GTFS UPLOAD ####
 
   # getting routes sf from gtfs
-  # Parses the GTFS zip into one geometry per route. Returns the string
-  # "error" (not a condition) when tidytransit can't read the feed, so callers
-  # test with inherits(route_sf(), "character") before using it.
+  # Parses the GTFS zip into one geometry per route. If the feed cannot be
+  # read, the cause is logged and the reactive returns the error condition (it
+  # does not signal it), so callers test with inherits(route_sf(), "error")
+  # before using it.
   route_sf <- reactive({
     req(input$upload_routes) # Ensure a file is uploaded
 
@@ -835,7 +837,8 @@ app_server <- function(input, output, session){
         get_gtfs_routes(routes)
       },
       error = function(e) {
-        return("error")
+        log_error("gtfs_upload", e, session, size_mb = round(input$upload_routes$size / 1024^2, 1))
+        e
       }
     )
 
@@ -855,7 +858,7 @@ app_server <- function(input, output, session){
   # Counties the routes pass through. Drives both the map's background layer
   # and the state/county FIPS codes sent to tigris and tidycensus.
   county_sf <- reactive({
-    req(!inherits(route_sf(), "character"))
+    req(!inherits(route_sf(), "error"))
     find_overlapping_counties(route_sf())
   })
 
@@ -864,7 +867,7 @@ app_server <- function(input, output, session){
   # Census pull button. These are rendered here rather than defined statically
   # so they can't be clicked before a valid feed exists.
   observeEvent(input$upload_routes, {
-    req(!inherits(route_sf(), "character"))
+    req(!inherits(route_sf(), "error"))
 
 
 
@@ -939,12 +942,27 @@ If these are the routes and counties you expected, you are ready for the next st
     end_year <- max(df$year)
     end_month <- df$month[df$year == end_year] |> max()
 
+    # Without an EIA key there is nothing to ask for. The model does not use
+    # gas price then.
+    if (!nzchar(api_key)) {
+      gas(NULL)
+      return()
+    }
+
     reg_code <- get_eia_region_code(cs)
 
     result <- tryCatch(
       get_gas_data(start_month, start_year, end_month, end_year,
                    api_key, region = reg_code, product = "EPM0"),
-      error = function(e) NULL
+      error = function(e) {
+        log_error("gas_prices", e, session, region = reg_code)
+        showNotification(
+          "Gas price data is not available at this time. The model will not use gas price.",
+          type = "warning",
+          duration = 8
+        )
+        NULL
+      }
     )
 
     gas(result)
@@ -955,13 +973,14 @@ If these are the routes and counties you expected, you are ready for the next st
   observe({
     req(route_sf())
 
-    if (inherits(route_sf(), "character")){
+    if (inherits(route_sf(), "error")){
 
       showModal(
         modalDialog(
           title = "ERROR",
           easy_close = TRUE,
-          "Unable to process file. Make sure it is a valid GTFS-formatted file."
+          "Unable to process file. Make sure it is a valid GTFS-formatted file.",
+          error_detail(route_sf())
         )
       )
 
@@ -998,6 +1017,7 @@ If these are the routes and counties you expected, you are ready for the next st
     )
 
     if (inherits(test, "error")) {
+      log_error("census_key", test, session)
       key_rv(NULL)
       showNotification("Invalid API key — check it and try again.", type = "error")
       api_is_valid(FALSE)
@@ -1104,92 +1124,45 @@ If these are the routes and counties you expected, you are ready for the next st
     }
 
 
-    # The geography pipeline, in order:
-    #   get_tract_geometry()  -> tract boundaries per year
-    #   create_intersecting_tract_percentages() -> buffer overlap weights
-    #   pull_acs_data()       -> raw ACS variables per tract
-    #   combine_acs_data()    -> one column per readable variable
-    #   create_final_acs_data() -> route-level monthly series
-    # Each step that can fail shows a modal and halts via req().
-    res <- withProgress(message = "Organizing Census Data...",
-                        detail = "this could take a minute or two", value = 0, {
+    route_geom  <- route_sf()
+    county_info <- county_sf()
 
-                          incProgress(0.05, detail = "Starting process")
-                          route_geom  <- route_sf()
-                          county_info <- county_sf()
+    year_vals <- (year_start-1):year_end_val
 
-                          state_fps  <- unique(county_info$STATEFP)
-                          county_fps <- unique(county_info$COUNTYFP)
-                          year_vals  <- (year_start-1):year_end_val
+    if (year_start >= max_acs_year){
+      year_vals <- (max_acs_year - 1):year_end_val
+    }
 
-                          if (year_start >= max_acs_year){
-                            year_vals <- (max_acs_year - 1):year_end_val
-                          }
+    # prepare_census_data() runs the geography pipeline. A step that fails
+    # stops with a trip_step_error. The cause goes to the server log and to the
+    # user, and the session continues.
+    res <- tryCatch(
+      withProgress(message = "Organizing Census Data...",
+                   detail = "this could take a minute or two", value = 0, {
+                     incProgress(0.05, detail = "Starting process")
+                     prepare_census_data(
+                       route_geom  = route_geom,
+                       county_info = county_info,
+                       years       = year_vals,
+                       start_month = month_start,
+                       end_month   = month_end,
+                       key         = key_rv(),
+                       progress    = function(amount, detail) incProgress(amount, detail = detail)
+                     )
+                   }),
+      trip_step_error = function(e) {
+        log_error(e$step, e, session)
+        showModal(census_error_modal(e, has_server_census_key))
+        NULL
+      },
+      error = function(e) {
+        log_error("census", e, session)
+        showModal(census_error_modal(e, has_server_census_key))
+        NULL
+      }
+    )
 
-                          incProgress(0.20, detail = "Pulling in census tracts")
-                          census_tract_geom <- get_tract_geometry(state_fps, county_fps, year_vals)
-
-                          if (is.null(census_tract_geom)){
-                            showModal(
-                              modalDialog(
-                                title = "ERROR",
-                                easy_close = TRUE,
-                                "Unable to retrieve U.S. census data.
-                                If you are offline or there is a government shutdown, the data is unable to be accessed.
-                                If your computer has no storage space on its hard drive, this could also be the problem.
-                                If you have good internet connection and storage, and if www.census.gov seems to be working properly,
-                                you might find success by simply trying this function again."
-                              )
-                            )
-                          }
-
-                          req(census_tract_geom)
-
-                          incProgress(0.15, detail = "Finding tracts that intersect bus routes")
-                          tract_buffer_data <- create_intersecting_tract_percentages(
-                            census_tract_geom, route_geom
-                          )
-
-                          incProgress(0.30, detail = "Pulling ACS data")
-                          # The key is passed explicitly rather than set with
-                          # tidycensus::census_api_key(), which writes a
-                          # process-wide env var that concurrent sessions on a
-                          # shared server would overwrite.
-                          pulled_acs <- pull_acs_data(county_sf = county_info, years = year_vals, key = key_rv())
-
-                          if ("errors" %in% names(pulled_acs)){
-                            showModal(
-                              modalDialog(
-                                title = "ERROR",
-                                easy_close = TRUE,
-                                "Unable to retrieve census data.
-                                If you are offline or there is a government shutdown, the data is unable to be accessed.
-                                If you have good internet connection and www.census.gov seems to be working properly,
-                                you might find success by simply trying this function again.",
-                                # the shared key is never validated up front, so
-                                # a bad one only surfaces here
-                                if (has_server_census_key) {
-                                  tags$p("If the problem persists, the server's Census API key may be invalid; please contact the site administrator.")
-                                }
-                              )
-                            )
-                          }
-
-                          req(!"errors" %in% names(pulled_acs))
-
-                          incProgress(0.05, detail = "Organizing ACS data")
-                          organized_acs <- combine_acs_data(pulled_acs)
-
-                          incProgress(0.20, detail = "Preparing data for model")
-                          acs_data <- create_final_acs_data(
-                            combined_acs_data   = organized_acs,
-                            intersecting_tracts = tract_buffer_data,
-                            start_month         = month_start,
-                            end_month           = month_end
-                          )
-
-                          acs_data
-                        })
+    if (is.null(res)) return()
 
     # cache the finished ACS data and move the user on to Model Creation
     acs_data(res)  # store result so outputs can use it
