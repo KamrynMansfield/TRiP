@@ -1,7 +1,8 @@
 # Builds the production image and puts it in operation on AWS.
 #
 # The workflow runs:
-#   - after the tests pass on the main branch (a deploy of the new code)
+#   - after all the jobs of test.yaml pass for a push to the main branch (a
+#     deploy of the new code). test.yaml calls this workflow.
 #   - each Sunday at 10:00 UTC (a new image with the security updates of the
 #     week, also when the code did not change)
 #   - when you start it by hand (Actions > deploy.yaml > Run workflow). Give
@@ -19,10 +20,7 @@
 #
 # Runbook: infra/runbooks/04-deploy-and-roll-back.md
 on:
-  workflow_run:
-    workflows: ["test.yaml"]
-    types: [completed]
-    branches: [main]
+  workflow_call:
   schedule:
     - cron: "0 10 * * 0"
   workflow_dispatch:
@@ -49,10 +47,7 @@ env:
 
 jobs:
   deploy:
-    if: >-
-      ${{ vars.AWS_DEPLOY_ROLE_ARN != '' &&
-          (github.event_name != 'workflow_run' ||
-           (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) }}
+    if: ${{ vars.AWS_DEPLOY_ROLE_ARN != '' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -60,9 +55,6 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          # the commit that the tests passed on
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
@@ -87,7 +79,7 @@ jobs:
       - name: Install the Session Manager plugin (Packer connects through it)
         if: ${{ inputs.ami_id == '' }}
         run: |
-          curl -fsSL "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o /tmp/session-manager-plugin.deb
+          curl -fsSL --proto '=https' --tlsv1.2 "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o /tmp/session-manager-plugin.deb
           sudo dpkg -i /tmp/session-manager-plugin.deb
 
       - name: Build the image

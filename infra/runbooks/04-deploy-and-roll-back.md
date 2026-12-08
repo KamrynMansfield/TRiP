@@ -5,7 +5,7 @@
 A deploy is automatic.
 
 1. Merge the change into `main`.
-2. The tests run. If they pass, the workflow `deploy.yaml` starts.
+2. The checks of `test.yaml` run. If all of them pass, its `deploy` job starts `deploy.yaml`.
 3. The workflow builds a new image (approximately 15 minutes).
 4. The workflow replaces the instance. **The app is out of operation for approximately 3 minutes, and the sessions that are open end.**
 5. The workflow waits until the new instance reports a healthy app.

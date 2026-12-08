@@ -32,26 +32,26 @@ apt-get install -y --no-install-recommends \
 
 echo "== 2. AWS CLI and CloudWatch agent"
 AWS_ARCH="aarch64"; [ "$ARCH" = "amd64" ] && AWS_ARCH="x86_64"
-curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-${AWS_ARCH}.zip" -o /tmp/awscli.zip
+curl -fsSL --proto '=https' --tlsv1.2 "https://awscli.amazonaws.com/awscli-exe-linux-${AWS_ARCH}.zip" -o /tmp/awscli.zip
 unzip -q /tmp/awscli.zip -d /tmp/awscli
 /tmp/awscli/aws/install --update
 rm -rf /tmp/awscli /tmp/awscli.zip
-curl -fsSL "https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/${ARCH}/latest/amazon-cloudwatch-agent.deb" \
+curl -fsSL --proto '=https' --tlsv1.2 "https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/${ARCH}/latest/amazon-cloudwatch-agent.deb" \
   -o /tmp/cloudwatch-agent.deb
 dpkg -i /tmp/cloudwatch-agent.deb
 rm /tmp/cloudwatch-agent.deb
 
 echo "== 3. cloudflared (the Cloudflare Tunnel program)"
 install -d -m 0755 /usr/share/keyrings
-curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg -o /usr/share/keyrings/cloudflare-main.gpg
+curl -fsSL --proto '=https' --tlsv1.2 https://pkg.cloudflare.com/cloudflare-main.gpg -o /usr/share/keyrings/cloudflare-main.gpg
 echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main" \
   > /etc/apt/sources.list.d/cloudflared.list
 apt-get update
 apt-get install -y cloudflared
 
 echo "== 4. R ${R_VERSION}"
-curl -fsSL "https://rig.r-pkg.org/deb/rig.gpg" -o /etc/apt/trusted.gpg.d/rig.gpg
-echo "deb http://rig.r-pkg.org/deb rig main" > /etc/apt/sources.list.d/rig.list
+curl -fsSL --proto '=https' --tlsv1.2 "https://rig.r-pkg.org/deb/rig.gpg" -o /etc/apt/trusted.gpg.d/rig.gpg
+echo "deb https://rig.r-pkg.org/deb rig main" > /etc/apt/sources.list.d/rig.list
 apt-get update
 apt-get install -y r-rig
 rig add "$R_VERSION"

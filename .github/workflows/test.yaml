@@ -99,3 +99,13 @@ jobs:
       - name: Shell scripts
         run: shellcheck packer/provision.sh packer/files/trip-load-config packer/files/trip-watchdog
 
+  # Puts the new code in operation, after all the checks pass for a push to
+  # the main branch. See deploy.yaml and infra/runbooks/04-deploy-and-roll-back.md.
+  deploy:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [test, docker, infra]
+    permissions:
+      id-token: write # deploy.yaml takes an AWS role
+      contents: read
+    uses: ./.github/workflows/deploy.yaml
+
