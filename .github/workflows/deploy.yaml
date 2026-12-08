@@ -1,0 +1,175 @@
+# Builds the production image and puts it in operation on AWS.
+#
+# The workflow runs:
+#   - after the tests pass on the main branch (a deploy of the new code)
+#   - each Sunday at 10:00 UTC (a new image with the security updates of the
+#     week, also when the code did not change)
+#   - when you start it by hand (Actions > deploy.yaml > Run workflow). Give
+#     an image ID to put an old image back in operation (a rollback).
+#
+# Steps: Packer builds an image (AMI) -> the image ID goes into Parameter
+# Store -> the Auto Scaling group replaces the instance. The app is out of
+# operation for approximately 3 minutes during the replacement.
+#
+# The workflow has no AWS key. It takes an AWS role through OIDC
+# (infra/github.tf). It needs these repository variables, which are outputs
+# of "tofu apply" (infra/runbooks/00-first-time-setup.md):
+#   AWS_DEPLOY_ROLE_ARN, TRIP_BUILD_SUBNET_ID, TRIP_BUILD_SECURITY_GROUP_ID
+# The workflow does nothing until AWS_DEPLOY_ROLE_ARN is set.
+#
+# Runbook: infra/runbooks/04-deploy-and-roll-back.md
+on:
+  workflow_run:
+    workflows: ["test.yaml"]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "0 10 * * 0"
+  workflow_dispatch:
+    inputs:
+      ami_id:
+        description: "Roll back: the ID of an existing image (ami-...). Empty: build a new image."
+        required: false
+        default: ""
+
+name: deploy.yaml
+
+permissions: {}
+
+# One deploy at a time. A new run waits for the run in progress.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-west-2
+  NAME: trip-prod
+  AMI_PARAMETER: /trip/prod/ami-id
+  KEEP_IMAGES: "5"
+
+jobs:
+  deploy:
+    if: >-
+      ${{ vars.AWS_DEPLOY_ROLE_ARN != '' &&
+          (github.event_name != 'workflow_run' ||
+           (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      id-token: write # to take the AWS role
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          # the commit that the tests passed on
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: trip-deploy-${{ github.run_id }}
+
+      - name: Use the image that was given (rollback)
+        if: ${{ inputs.ami_id != '' }}
+        env:
+          AMI_ID: ${{ inputs.ami_id }}
+        run: |
+          case "$AMI_ID" in ami-*) ;; *) echo "Not an image ID: $AMI_ID"; exit 1 ;; esac
+          aws ec2 describe-images --image-ids "$AMI_ID" \
+            --filters "Name=tag:Project,Values=$NAME" --query 'Images[0].ImageId' --output text | grep -qx "$AMI_ID" \
+            || { echo "$AMI_ID is not an image of this project"; exit 1; }
+          echo "AMI_ID=$AMI_ID" >> "$GITHUB_ENV"
+
+      - uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3.4.0
+        if: ${{ inputs.ami_id == '' }}
+
+      - name: Install the Session Manager plugin (Packer connects through it)
+        if: ${{ inputs.ami_id == '' }}
+        run: |
+          curl -fsSL "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o /tmp/session-manager-plugin.deb
+          sudo dpkg -i /tmp/session-manager-plugin.deb
+
+      - name: Build the image
+        if: ${{ inputs.ami_id == '' }}
+        env:
+          SUBNET_ID: ${{ vars.TRIP_BUILD_SUBNET_ID }}
+          SECURITY_GROUP_ID: ${{ vars.TRIP_BUILD_SECURITY_GROUP_ID }}
+        run: |
+          sha="$(git rev-parse HEAD)"
+          git archive --format=tar -o "$RUNNER_TEMP/source.tar" HEAD
+          cd packer
+          packer init trip.pkr.hcl
+          packer build \
+            -var "region=$AWS_REGION" \
+            -var "name=$NAME" \
+            -var "git_sha=$sha" \
+            -var "source_archive=$RUNNER_TEMP/source.tar" \
+            -var "subnet_id=$SUBNET_ID" \
+            -var "security_group_id=$SECURITY_GROUP_ID" \
+            -var "instance_profile=$NAME-image-build" \
+            trip.pkr.hcl
+          ami_id="$(jq -r '.builds[-1].artifact_id' packer-manifest.json | cut -d: -f2)"
+          case "$ami_id" in ami-*) ;; *) echo "Packer gave no image ID"; exit 1 ;; esac
+          echo "AMI_ID=$ami_id" >> "$GITHUB_ENV"
+          echo "Built image $ami_id from commit $sha" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Make the image the image of production
+        run: |
+          previous="$(aws ssm get-parameter --name "$AMI_PARAMETER" --query Parameter.Value --output text)"
+          aws ssm put-parameter --name "$AMI_PARAMETER" --type String --data-type "aws:ec2:image" \
+            --value "$AMI_ID" --overwrite
+          {
+            echo "Production image: $AMI_ID"
+            echo "Previous image: $previous (use this ID to roll back)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Replace the instance
+        run: |
+          desired="$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$NAME" \
+            --query 'AutoScalingGroups[0].DesiredCapacity' --output text)"
+          if [ "$desired" = "0" ]; then
+            echo "The Auto Scaling group has no instance (deploy_instance is false). Nothing to replace."
+            echo "SKIP_HEALTH=1" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          refresh="$(aws autoscaling start-instance-refresh --auto-scaling-group-name "$NAME" \
+            --query InstanceRefreshId --output text)"
+          for _ in $(seq 1 80); do
+            status="$(aws autoscaling describe-instance-refreshes --auto-scaling-group-name "$NAME" \
+              --instance-refresh-ids "$refresh" --query 'InstanceRefreshes[0].Status' --output text)"
+            echo "Instance refresh: $status"
+            case "$status" in
+              Successful) exit 0 ;;
+              Failed|Cancelled|RollbackFailed|RollbackSuccessful) exit 1 ;;
+            esac
+            sleep 15
+          done
+          echo "The instance refresh did not finish in 20 minutes."; exit 1
+
+      - name: Make sure that the new instance reports a healthy app
+        if: ${{ env.SKIP_HEALTH != '1' }}
+        run: |
+          for _ in $(seq 1 40); do
+            healthy="$(aws cloudwatch get-metric-statistics --namespace TRiP --metric-name AppHealthy \
+              --dimensions "Name=AutoScalingGroupName,Value=$NAME" \
+              --start-time "$(date -u -d '-3 minutes' +%FT%TZ)" --end-time "$(date -u +%FT%TZ)" \
+              --period 60 --statistics Minimum \
+              --query 'sort_by(Datapoints,&Timestamp)[-1].Minimum' --output text)"
+            echo "AppHealthy: $healthy"
+            if [ "$healthy" = "1.0" ]; then exit 0; fi
+            sleep 15
+          done
+          echo "The app did not report healthy in 10 minutes. See infra/runbooks/04-deploy-and-roll-back.md."
+          exit 1
+
+      - name: Remove old images
+        if: ${{ inputs.ami_id == '' }}
+        run: |
+          aws ec2 describe-images --owners self --filters "Name=tag:Project,Values=$NAME" \
+            --query 'reverse(sort_by(Images,&CreationDate))[].[ImageId,BlockDeviceMappings[0].Ebs.SnapshotId]' \
+            --output text | tail -n "+$((KEEP_IMAGES + 1))" | while read -r image snapshot; do
+              echo "Removing $image"
+              aws ec2 deregister-image --image-id "$image"
+              [ "$snapshot" != "None" ] && aws ec2 delete-snapshot --snapshot-id "$snapshot"
+            done

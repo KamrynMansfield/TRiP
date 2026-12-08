@@ -1,0 +1,11 @@
+# Copy this file to terraform.tfvars and put in your values.
+# terraform.tfvars is not secret, but Git ignores it.
+
+aws_account_id              = "000000000000"
+cloudflare_account_id       = "00000000000000000000000000000000"
+cloudflare_zone             = "example.org"
+hostname                    = "trip.example.org"
+pagerduty_escalation_policy = "Default"
+
+# Set to true after the first image is built (runbooks/00-first-time-setup.md).
+deploy_instance = false
