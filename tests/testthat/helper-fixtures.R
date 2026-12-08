@@ -109,3 +109,35 @@ route_fixture_tracts <- function(year) {
 
 # The counties that the route fixture crosses (Davidson County, TN).
 county_fixture <- data.frame(STATEFP = "47", COUNTYFP = c("037", "187"))
+
+# Turns on an empty Census cache, in memory, until the calling test finishes.
+local_census_cache <- function(env = parent.frame()) {
+  cache <- cachem::cache_mem()
+  withr::local_options(TRiP.census_cache = cache, .local_envir = env)
+  cache
+}
+
+# One tract of ACS data in the long format tidycensus::get_acs() returns with
+# geometry = TRUE: one row for each of the 19 variables the app asks for.
+# `scale` changes the values, so that different years can differ.
+acs_long_fixture <- function(scale = 1) {
+  values <- c(
+    B08006_001 = 1000, B08006_017 = 100, B08006_016 = 10, B08006_002 = 700,
+    B08006_008 = 100, B08006_014 = 20, B08006_015 = 50,
+    S0802_C01_039 = 10, S0802_C01_040 = 8, S0802_C01_037 = 40000,
+    S0802_C01_001 = 1000, S0802_C01_010 = 48, S0802_C01_093 = 40,
+    DP05_0001 = 3000,
+    S2301_C02_001 = 65, S2301_C03_001 = 60, S2301_C04_001 = 5,
+    B08201_001 = 1200, B08201_002 = 100
+  )
+  tract <- tract_fixture()
+
+  sf::st_sf(
+    GEOID = tract$GEOID,
+    NAME = "Census Tract 1; Davidson County; Tennessee",
+    variable = names(values),
+    estimate = unname(values) * scale,
+    moe = 1,
+    geometry = rep(sf::st_geometry(tract), length(values))
+  )
+}
