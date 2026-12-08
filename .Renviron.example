@@ -1,0 +1,20 @@
+# Settings for local development. Copy this file to .Renviron and put in your
+# keys. R reads .Renviron when it starts in this directory. Git ignores
+# .Renviron: do not commit your keys.
+
+# Census API key. Get one at https://api.census.gov/data/key_signup.html
+# If this is empty, the app asks each user for a key on the GTFS step.
+CENSUS_API_KEY=
+
+# EIA API key, for gas prices. Get one at https://www.eia.gov/opendata/register.php
+# If this is empty, the model does not use gas price.
+EIA_API_KEY=
+
+# Optional. Key for the CARTO base map on the GTFS step.
+CARTO_API_KEY=
+
+# Optional. The number of worker processes for the slow steps. Default: 2.
+# TRIP_WORKERS=2
+
+# Optional. The directory for cached Census data. Default: the R user cache.
+# TRIP_CACHE_DIR=

@@ -36,3 +36,33 @@ jobs:
       - name: Run tests
         run: testthat::test_local(reporter = "check", stop_on_failure = TRUE)
         shell: Rscript {0}
+
+  # Builds the production image (the same Dockerfile that Render builds) and
+  # makes sure that the app starts in it and answers the health check.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build the image
+        run: docker build -t trip:ci .
+
+      - name: Start the app and call the health check
+        run: |
+          docker run -d --name trip -p 10000:10000 trip:ci
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://localhost:10000/healthz; then
+              echo " <- /healthz answered after ${i} tries"
+              break
+            fi
+            sleep 2
+          done
+          curl --fail --silent --show-error --output /dev/null http://localhost:10000/healthz
+          curl --fail --silent --show-error --output /dev/null http://localhost:10000/
+          docker exec trip id -un | grep -x trip
+
+      - name: Show the app log
+        if: ${{ always() }}
+        run: docker logs trip || true
+
