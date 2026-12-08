@@ -97,23 +97,49 @@ test_that("a worker process that fails gives a failure result, not an error", {
   expect_match(result$message, "connection reset")
 })
 
-test_that("a task in a worker has a time limit", {
+# Runs the event loop until the promise has a value, and returns the value.
+wait_for_result <- function(promise, timeout = 60) {
+  result <- NULL
+  promises::then(promise, function(value) result <<- value)
+  deadline <- Sys.time() + timeout
+  while (is.null(result) && Sys.time() < deadline) later::run_now(0.1)
+  result
+}
+
+test_that("worker_call() stops a function that passes the time limit", {
+  started <- Sys.time()
+  result <- worker_call("worker_ping", list(delay_sec = 20), timeout_sec = 1)
+
+  expect_false(result$ok)
+  expect_identical(result$step, "worker_ping")
+  expect_match(result$message, "time limit of 1 second")
+  expect_lt(as.numeric(Sys.time() - started, units = "secs"), 10)
+
+  # the limit is gone after the call
+  expect_true(worker_call("worker_ping", list(delay_sec = 1.5), timeout_sec = 60)$ok)
+})
+
+test_that("run_in_worker() gives the time limit to the worker", {
   seen <- NULL
   local_mocked_bindings(
-    mirai = function(..., .timeout = NULL) {
-      seen <<- .timeout
+    mirai = function(..., timeout_sec, .timeout = NULL) {
+      seen <<- list(timeout_sec = timeout_sec, .timeout = .timeout)
       promises::promise_resolve(list(ok = TRUE, value = 1))
     },
     .package = "mirai"
   )
+  local_mocked_bindings(ensure_workers = function() NULL)
   withr::local_envvar(TRIP_WORKERS = "1", TRIP_TASK_TIMEOUT_SEC = NA)
 
   run_in_worker("worker_ping", list())
-  expect_identical(seen, 600 * 1000)
+  expect_identical(seen$timeout_sec, 600L)
 
   withr::local_envvar(TRIP_TASK_TIMEOUT_SEC = "30")
   run_in_worker("worker_ping", list())
-  expect_identical(seen, 30 * 1000)
+  expect_identical(seen$timeout_sec, 30L)
+  # The limit of mirai also counts the time that a task waits for a free
+  # worker. It is only a safety net, so it is much longer.
+  expect_gte(seen$.timeout, 4 * 30 * 1000)
 })
 
 test_that("a worker that passes the time limit gives a failure result", {
@@ -121,13 +147,6 @@ test_that("a worker that passes the time limit gives a failure result", {
   withr::local_envvar(TRIP_WORKERS = "1", TRIP_TASK_TIMEOUT_SEC = "60")
   start_workers()
   withr::defer(stop_workers())
-  wait_for_result <- function(promise) {
-    result <- NULL
-    promises::then(promise, function(value) result <<- value)
-    deadline <- Sys.time() + 60
-    while (is.null(result) && Sys.time() < deadline) later::run_now(0.1)
-    result
-  }
 
   # the worker has loaded the package and answers
   expect_true(wait_for_result(run_in_worker("worker_ping", list()))$ok)
@@ -137,12 +156,46 @@ test_that("a worker that passes the time limit gives a failure result", {
   result <- wait_for_result(run_in_worker("worker_ping", list(delay_sec = 20)))
 
   expect_false(result$ok)
-  expect_identical(result$step, "worker")
+  expect_match(result$message, "time limit")
   expect_lt(as.numeric(Sys.time() - started, units = "secs"), 10)
 
   # the worker is free again for the next task
   withr::local_envvar(TRIP_TASK_TIMEOUT_SEC = "60")
   expect_true(wait_for_result(run_in_worker("worker_ping", list()))$ok)
+})
+
+test_that("the time that a task waits for a free worker is not part of its time limit", {
+  skip_on_cran()
+  withr::local_envvar(TRIP_WORKERS = "1", TRIP_TASK_TIMEOUT_SEC = "3")
+  start_workers()
+  withr::defer(stop_workers())
+  expect_true(wait_for_result(run_in_worker("worker_ping", list()))$ok)
+
+  # two tasks of 2 seconds for one worker: the second waits 2 seconds
+  first <- run_in_worker("worker_ping", list(delay_sec = 2))
+  second <- run_in_worker("worker_ping", list(delay_sec = 2))
+
+  expect_true(wait_for_result(first)$ok)
+  expect_true(wait_for_result(second)$ok)
+})
+
+test_that("a worker process that died is replaced", {
+  skip_on_cran()
+  skip_on_os("windows")
+  withr::local_envvar(TRIP_WORKERS = "1", TRIP_TASK_TIMEOUT_SEC = "30")
+  start_workers()
+  withr::defer(stop_workers())
+
+  first_pid <- wait_for_result(run_in_worker("worker_ping", list()))$value
+  tools::pskill(first_pid, tools::SIGKILL)
+  deadline <- Sys.time() + 10
+  while (mirai::status()$connections > 0 && Sys.time() < deadline) Sys.sleep(0.1)
+  expect_identical(as.integer(mirai::status()$connections), 0L)
+
+  result <- wait_for_result(run_in_worker("worker_ping", list()), timeout = 20)
+
+  expect_true(isTRUE(result$ok))
+  expect_false(identical(result$value, first_pid))
 })
 
 # --- fit_default_model() and forecast_saved_scenarios() -------------------------
@@ -312,6 +365,35 @@ test_that("gas prices come from a worker", {
   })
 })
 
+test_that("the default model is not fitted while the gas prices are on their way", {
+  withr::local_envvar(EIA_API_KEY = "eia-key", CENSUS_API_KEY = "census-key")
+  csv_path <- write_ridership_csv(routes = c("1", "2"), years = 2022:2023)
+  zip_path <- write_gtfs_zip()
+  local_offline_app_startup()
+  prices <- data.frame(gas_price = 3.5, month = 1, year = 2022)
+  local_mocked_bindings(get_gas_data = function(...) prices)
+  workers <- local_manual_workers()
+
+  suppressWarnings(shiny::testServer(app_server, {
+    session$setInputs(
+      upload_data = upload_value(csv_path), upload_routes = upload_value(zip_path),
+      has_fare_changes = "no", brt_question = "no", fare_question = "no",
+      select_1_or_5 = "one", route_mode = "new"
+    )
+    session$setInputs(confirm_skip = 1)
+    wait_for_tasks(session)
+
+    # A fit now would be without gas price, and a second fit would replace it
+    # when the prices arrive, possibly after the user selected the first one.
+    expect_identical(workers$calls, "get_gas_data")
+
+    workers$finish()
+    wait_for_tasks(session)
+    expect_identical(workers$calls, c("get_gas_data", "fit_default_model"))
+    expect_identical(workers$args[[2]]$gas_data, prices)
+  }))
+})
+
 # --- The app: models and forecast -----------------------------------------------
 
 test_that("the default model, the alternative model and the forecast come from workers", {
@@ -335,11 +417,25 @@ test_that("the default model, the alternative model and the forecast come from w
     workers$finish()
     wait_for_tasks(session)
     expect_s3_class(first_model(), "fixest")
+    # The inputs of the model change two times before a fit is complete. The
+    # second fit waits for the first. The result of the first fit is for old
+    # inputs, so it is not shown.
+    gas(data.frame(gas_price = 3.5, month = 1, year = 2022))
+    wait_for_tasks(session)
+    gas(NULL)
+    wait_for_tasks(session)
+    workers$resolvers[[2]](list(ok = TRUE, value = "a model for old inputs"))
+    wait_for_tasks(session)
+    expect_error(first_model(), class = "shiny.silent.error")
+    expect_length(workers$calls, 3)
+    workers$finish(3)
+    wait_for_tasks(session)
+    expect_s3_class(first_model(), "fixest")
 
     # alternative model
     session$setInputs(variables_forced = c("log_vrm", "factor(month)"), run_model_forced = 1)
     wait_for_tasks(session)
-    expect_identical(workers$calls[[2]], "create_regression_model_forced")
+    expect_identical(workers$calls[[4]], "create_regression_model_forced")
     expect_null(model_forced())
     workers$finish()
     wait_for_tasks(session)
@@ -351,7 +447,7 @@ test_that("the default model, the alternative model and the forecast come from w
     session$setInputs(route_selected = "__ALL_REMAINING__", save_route_scenario = 1)
     session$setInputs(buttonRun = 1)
     wait_for_tasks(session)
-    expect_identical(workers$calls[[3]], "forecast_saved_scenarios")
+    expect_identical(workers$calls[[5]], "forecast_saved_scenarios")
     expect_error(forecast_df(), class = "shiny.silent.error")
     workers$finish()
     wait_for_tasks(session)

@@ -113,6 +113,19 @@ test_that("get_tract_geometry() downloads the tracts for a year one time", {
   expect_identical(first$year, c(2022L, 2023L))
 })
 
+test_that("an empty tract result is not cached", {
+  local_census_cache()
+  calls <- 0
+  local_mocked_bindings(tracts = function(..., year) {
+    calls <<- calls + 1
+    tracts <- route_fixture_tracts(year)
+    if (calls == 1) tracts[0, ] else tracts
+  })
+
+  expect_error(suppressMessages(get_tract_geometry("47", "037", 2023)), "no census tracts")
+  expect_gt(nrow(get_tract_geometry("47", "037", 2023)), 0)
+})
+
 test_that("get_tract_geometry() turns on the tigris download cache for its calls only", {
   withr::local_options(tigris_use_cache = NULL)
   seen <- NULL
