@@ -17,6 +17,8 @@ test_that("an agency can go from the screening questions to the exported forecas
   health <- httr::GET(paste0(sub("/$", "", app$get_url()), "/healthz"))
   expect_identical(httr::status_code(health), 200L)
   expect_identical(httr::content(health, as = "text", encoding = "UTF-8"), "ok")
+  other_path <- httr::GET(paste0(sub("/$", "", app$get_url()), "/healthz/other"))
+  expect_identical(httr::status_code(other_path), 404L)
 
   # 1. Screening, and 2. Ridership upload
   go_to_gtfs_step(app, csv_path)

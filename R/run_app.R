@@ -20,12 +20,16 @@
 #' sets the number of worker processes. The default is 2, and 0 runs the slow
 #' steps in the server process.
 #'
+#' The app answers `ok` at the path `/healthz`. Use this path for the health
+#' check of the hosting platform and for an uptime monitor.
+#'
 #' @param ... Arguments passed to [shiny::shinyApp()], such as `options`
 #'   (for example `options = list(launch.browser = TRUE, port = 8080)`).
 #'
 #' @return A Shiny app object. Called for its side effect of launching the app.
 #'
-#' @seealso [app_ui()] and [app_server()] for the UI and server definitions.
+#' @seealso [app_ui()] and [app_server()] for the UI and server definitions,
+#'   and [check_dependencies()] to check the servers the app gets data from.
 #'
 #' @examples
 #' \dontrun{
@@ -39,8 +43,11 @@ run_app <- function(...) {
   }
 
   shiny::shinyApp(
-    ui     = app_ui(),    # app_ui() is a function, so it is called here to build the tags
-    server = app_server,  # app_server is passed by name; Shiny calls it per session
+    # The handler serves the page, and "/healthz" for the health check of the
+    # hosting platform. It builds the page from app_ui() at the first request.
+    ui        = app_http_handler(),
+    uiPattern = app_ui_pattern,
+    server    = app_server,  # app_server is passed by name; Shiny calls it per session
     # The worker processes for the slow steps start with the app, not when
     # this function builds the app object.
     onStart = function() {

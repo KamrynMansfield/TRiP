@@ -3,6 +3,7 @@
 export(app_server)
 export(census_api_up)
 export(check_coefficients)
+export(check_dependencies)
 export(combine_acs_data)
 export(create_final_acs_data)
 export(create_intersecting_tract_percentages)

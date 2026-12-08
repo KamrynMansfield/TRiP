@@ -30,6 +30,9 @@ forecasting) run in worker processes, so that one user does not block the
 other users of the same R process. The \code{TRIP_WORKERS} environment variable
 sets the number of worker processes. The default is 2, and 0 runs the slow
 steps in the server process.
+
+The app answers \code{ok} at the path \verb{/healthz}. Use this path for the health
+check of the hosting platform and for an uptime monitor.
 }
 \examples{
 \dontrun{
@@ -38,5 +41,6 @@ run_app()
 
 }
 \seealso{
-\code{\link[=app_ui]{app_ui()}} and \code{\link[=app_server]{app_server()}} for the UI and server definitions.
+\code{\link[=app_ui]{app_ui()}} and \code{\link[=app_server]{app_server()}} for the UI and server definitions,
+and \code{\link[=check_dependencies]{check_dependencies()}} to check the servers the app gets data from.
 }

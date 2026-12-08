@@ -35,8 +35,7 @@ test_that("the page is built one time and served for /", {
 })
 
 test_that("run_app() serves the page and the health check, and no other path", {
-  app <- run_app()
-  pattern <- app$options$uiPattern %||% formals(shiny::shinyApp)$uiPattern
+  pattern <- app_ui_pattern
 
   expect_true(grepl(pattern, "/"))
   expect_true(grepl(pattern, "/healthz"))
