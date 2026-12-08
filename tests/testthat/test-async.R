@@ -464,6 +464,14 @@ test_that("the default model, the alternative model and the forecast come from w
     wait_for_tasks(session)
     expect_setequal(unique(forecast_df()$route_id), c("1", "2", "all_routes"))
     expect_setequal(unique(forecast_df()$scenario), c("Observed", "Low", "Medium", "High"))
+
+    # plot zip: 143 plots for a large agency take 20 seconds, so a worker
+    # draws them too
+    try(output$download_plots, silent = TRUE)
+    wait_for_tasks(session)
+    expect_identical(workers$calls[[6]], "write_plots_zip")
+    expect_setequal(workers$args[[6]]$routes, c("1", "2", "all_routes"))
+    expect_match(workers$args[[6]]$zipfile, "\\.zip$")
   }))
 })
 

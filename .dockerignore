@@ -1,0 +1,23 @@
+# Files that the production image does not need. The API keys in .Renviron
+# must never go into an image.
+.Renviron
+.Rhistory
+.RData
+.Rproj.user
+.git
+.github
+.playwright-mcp
+.DS_Store
+*.Rproj
+docs
+pkgdown
+_pkgdown.yml
+data-raw
+tests
+vignettes
+man
+README.Rmd
+README.md
+render.yaml
+Dockerfile
+.dockerignore

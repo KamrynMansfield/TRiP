@@ -11,3 +11,10 @@
 ^data-raw$
 ^tests/testthat/testthat-problems\.rds$
 ^\.playwright-mcp$
+^Dockerfile$
+^\.dockerignore$
+^docker$
+^render\.yaml$
+^app\.R$
+^\.Renviron\.example$
+^README\.html$
