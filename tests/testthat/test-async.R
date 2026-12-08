@@ -469,9 +469,9 @@ test_that("the default model, the alternative model and the forecast come from w
     # draws them too
     try(output$download_plots, silent = TRUE)
     wait_for_tasks(session)
-    expect_identical(workers$calls[[4]], "write_plots_zip")
-    expect_setequal(workers$args[[4]]$routes, c("1", "2", "all_routes"))
-    expect_match(workers$args[[4]]$zipfile, "\\.zip$")
+    expect_identical(workers$calls[[6]], "write_plots_zip")
+    expect_setequal(workers$args[[6]]$routes, c("1", "2", "all_routes"))
+    expect_match(workers$args[[6]]$zipfile, "\\.zip$")
   }))
 })
 

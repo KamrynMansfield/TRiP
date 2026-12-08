@@ -181,6 +181,9 @@ One instance runs these processes:
 While a worker does a slow step for one user, the server process continues to answer the other users.
 If more users start slow steps than there are workers, the steps wait in a queue.
 
+- Each slow step has a time limit (`TRIP_TASK_TIMEOUT_SEC`). The time that a step waits in the queue is not part of the limit.
+- If a worker process dies (for example, because the instance has no memory left), the step that it was doing fails. The app starts a new worker for the next step and writes a `[TRiP] ERROR step=workers` line to the log.
+
 Keep `numInstances` at `1` in `render.yaml`.
 A user's session must stay on one instance, and Render does not send all the requests of a session to the same instance.
 To serve more users, select a larger plan and increase `TRIP_WORKERS`.
