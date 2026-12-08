@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Reads the configuration of this instance from Parameter Store and writes
+# the two environment files that trip.service and cloudflared.service use.
+#
+# The parameters are below the path in the instance tag "TripParameterPath"
+# (for example /trip/prod). OpenTofu creates them (infra/secrets.tf):
+#
+#   census-api-key, eia-api-key, carto-api-key   for the app
+#   tunnel-token                                 for cloudflared
+#
+# A parameter with the value "unset" is not given to the app.
+set -euo pipefail
+umask 077
+
+imds() {
+  local token
+  token="$(curl -fsS -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token)"
+  curl -fsS -H "X-aws-ec2-metadata-token: $token" "http://169.254.169.254/latest/$1"
+}
+
+REGION="$(imds meta-data/placement/region)"
+PARAM_PATH="$(imds meta-data/tags/instance/TripParameterPath)"
+export AWS_DEFAULT_REGION="$REGION"
+
+get() {
+  aws ssm get-parameter --name "$PARAM_PATH/$1" --with-decryption \
+    --query Parameter.Value --output text
+}
+
+put() { # name value file
+  if [ -n "$2" ] && [ "$2" != "unset" ]; then printf '%s=%s\n' "$1" "$2" >> "$3"; fi
+}
+
+install -d -m 0700 /run/trip
+: > /run/trip/app.env.new
+put CENSUS_API_KEY "$(get census-api-key)" /run/trip/app.env.new
+put EIA_API_KEY "$(get eia-api-key)" /run/trip/app.env.new
+put CARTO_API_KEY "$(get carto-api-key)" /run/trip/app.env.new
+mv /run/trip/app.env.new /run/trip/app.env
+
+: > /run/trip/cloudflared.env.new
+put TUNNEL_TOKEN "$(get tunnel-token)" /run/trip/cloudflared.env.new
+mv /run/trip/cloudflared.env.new /run/trip/cloudflared.env
+
+# For the watchdog and the CloudWatch agent. Not secret.
+{
+  echo "AWS_DEFAULT_REGION=$REGION"
+  echo "TRIP_INSTANCE_ID=$(imds meta-data/instance-id)"
+  echo "TRIP_ASG_NAME=$(imds meta-data/tags/instance/aws:autoscaling:groupName)"
+} > /run/trip/instance.env
+chmod 0600 /run/trip/*.env
+echo "Configuration loaded from $PARAM_PATH"

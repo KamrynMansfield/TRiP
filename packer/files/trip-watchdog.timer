@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the TRiP watchdog each minute
+
+[Timer]
+# The first run is 3 minutes after boot, to let the app start.
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

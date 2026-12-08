@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Runs each minute (trip-watchdog.timer). It does three things:
+#
+#   1. It calls /healthz of the app and asks cloudflared if the tunnel is
+#      connected.
+#   2. It sends the result to CloudWatch as the metrics AppHealthy and
+#      TunnelReady (1 or 0). An alarm pages the operator when a metric is 0
+#      or stops (infra/monitoring.tf).
+#   3. It repairs: after 3 minutes of failure it starts the service again.
+#      After 10 minutes it tells the Auto Scaling group that this instance
+#      is unhealthy, and the group replaces the instance.
+set -uo pipefail
+# shellcheck disable=SC1091
+. /run/trip/instance.env
+export AWS_DEFAULT_REGION
+
+STATE=/run/trip/watchdog
+mkdir -p "$STATE"
+
+count() { # name ok -> the number of failures in a row
+  local file="$STATE/$1" n=0
+  if [ "$2" = "1" ]; then echo 0 > "$file"; echo 0; return; fi
+  [ -f "$file" ] && n="$(cat "$file")"
+  n=$((n + 1)); echo "$n" > "$file"; echo "$n"
+}
+
+app_ok=0
+[ "$(curl -fsS --max-time 10 http://127.0.0.1:10000/healthz 2>/dev/null)" = "ok" ] && app_ok=1
+tunnel_ok=0
+curl -fsS --max-time 10 -o /dev/null http://127.0.0.1:20241/ready 2>/dev/null && tunnel_ok=1
+
+aws cloudwatch put-metric-data --namespace TRiP --metric-data \
+  "MetricName=AppHealthy,Value=$app_ok,Unit=Count,Dimensions=[{Name=AutoScalingGroupName,Value=$TRIP_ASG_NAME}]" \
+  "MetricName=TunnelReady,Value=$tunnel_ok,Unit=Count,Dimensions=[{Name=AutoScalingGroupName,Value=$TRIP_ASG_NAME}]" \
+  || echo "watchdog: could not send the metrics"
+
+app_failures="$(count app "$app_ok")"
+tunnel_failures="$(count tunnel "$tunnel_ok")"
+
+if [ "$app_failures" = "3" ] || [ "$app_failures" = "6" ]; then
+  echo "watchdog: the app did not answer /healthz $app_failures times. Restarting trip.service."
+  systemctl restart trip.service
+fi
+if [ "$tunnel_failures" = "3" ] || [ "$tunnel_failures" = "6" ]; then
+  echo "watchdog: the tunnel was not connected $tunnel_failures times. Restarting cloudflared.service."
+  systemctl restart cloudflared.service
+fi
+if [ "$app_failures" -ge 10 ] || [ "$tunnel_failures" -ge 10 ]; then
+  echo "watchdog: no recovery after 10 minutes. Asking the Auto Scaling group for a new instance."
+  aws autoscaling set-instance-health --instance-id "$TRIP_INSTANCE_ID" \
+    --health-status Unhealthy --no-should-respect-grace-period
+fi
+exit 0

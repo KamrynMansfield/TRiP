@@ -1,0 +1,65 @@
+# The TRiP app: one R server process and its worker processes.
+[Unit]
+Description=TRiP Shiny app
+After=network-online.target trip-config.service
+Wants=network-online.target
+Requires=trip-config.service
+
+[Service]
+Type=simple
+User=trip
+Group=trip
+
+# The API keys. trip-config.service writes this file at each boot. It is on a
+# memory file system and only root can read it. systemd reads it before it
+# changes to the trip user.
+EnvironmentFile=/run/trip/app.env
+Environment=TRIP_WORKERS=2
+Environment=TRIP_CACHE_DIR=/var/cache/trip
+Environment=HOME=/var/cache/trip
+
+# The app listens only on this computer. cloudflared sends the traffic to it.
+ExecStart=/usr/local/bin/Rscript -e "shiny::runApp(TRiP::run_app(), host = '127.0.0.1', port = 10000)"
+
+# Self-healing: systemd starts the app again when it stops for any reason.
+Restart=always
+RestartSec=5
+
+# A limit for the app and its workers together. At the limit, Linux stops a
+# process of the app (usually a worker, which the app then replaces) and the
+# rest of the instance continues: the agents for access, logs and the tunnel.
+MemoryHigh=3000M
+MemoryMax=3300M
+TasksMax=512
+
+StandardOutput=append:/var/log/trip/app.log
+StandardError=append:/var/log/trip/app.log
+
+# /var/cache/trip, which the trip user owns. It holds public Census data.
+CacheDirectory=trip
+
+# Hardening. The app can write only to its cache, its log and a private /tmp.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+ReadWritePaths=/var/log/trip
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

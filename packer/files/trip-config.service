@@ -1,0 +1,22 @@
+# Gets the secrets from AWS Systems Manager Parameter Store at each boot.
+[Unit]
+Description=Load the TRiP configuration from Parameter Store
+After=network-online.target
+Wants=network-online.target
+Before=trip.service cloudflared.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=true
+ExecStart=/usr/local/sbin/trip-load-config
+# /run/trip, for root only. /run is a memory file system: the secrets are
+# not written to the disk.
+RuntimeDirectory=trip
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+# The network is sometimes not ready at the first try.
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

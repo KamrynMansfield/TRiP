@@ -1,0 +1,41 @@
+# The Cloudflare Tunnel. cloudflared makes an outbound connection to
+# Cloudflare, and Cloudflare sends the visitors through it to the app. The
+# instance therefore has no open inbound port.
+[Unit]
+Description=Cloudflare Tunnel for the TRiP app
+After=network-online.target trip-config.service
+Wants=network-online.target
+Requires=trip-config.service
+
+[Service]
+Type=simple
+User=cloudflared
+Group=cloudflared
+
+# TUNNEL_TOKEN. trip-config.service writes this file at each boot.
+EnvironmentFile=/run/trip/cloudflared.env
+
+# The package updates of the operating system update cloudflared.
+# 127.0.0.1:20241/ready tells the watchdog if the tunnel is connected.
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:20241 run
+
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
