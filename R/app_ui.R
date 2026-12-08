@@ -45,8 +45,10 @@ app_ui <- function() {
     selected = "pan_1",
     theme = bslib::bs_theme(),
 
-    # This JavaScript snippet should warn people before they refresh/close the page
-    tags$head(
+    # page_navbar() accepts only panels as direct children, so the page-wide
+    # script and styles go in `header`.
+    header = tags$head(
+      # This JavaScript snippet should warn people before they refresh/close the page
       tags$script(HTML("
       window.addEventListener('beforeunload', function (e) {
         // Cancel the event as stated by the standard.
@@ -54,12 +56,10 @@ app_ui <- function() {
         // Chrome requires returnValue to be set.
         e.returnValue = '';
       });
-    "))
-    ),
+    ")),
 
-    # Custom CSS for the amber warning box on the Screening tab. The classes
-    # defined here are applied in the renderUI() for output$textWarn1.
-    tags$head(
+      # Custom CSS for the amber warning box on the Screening tab. The classes
+      # defined here are applied in the renderUI() for output$textWarn1.
       tags$style(HTML("\
       .screening-warning { border: 1px solid #e5b94f; border-radius: 6px; overflow: hidden; }\
       .screening-warning-header { background: #ffc107; color: #212529; font-weight: 700; padding: 10px 14px; }\

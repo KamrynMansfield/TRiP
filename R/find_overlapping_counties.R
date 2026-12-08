@@ -43,5 +43,3 @@ find_overlapping_counties <- function(route_geom){
 
   return(final_df)
 }
-
-# R <- find_overlapping_counties(route_geom)

@@ -129,8 +129,7 @@ test_that("get_gtfs_routes() memory does not grow with stop_times.txt", {
 test_that("run_app() raises Shiny's 5 MB upload limit so real GTFS feeds fit", {
   withr::local_options(shiny.maxRequestSize = NULL)
 
-  # app_ui() emits a pre-existing bslib navigation warning; not under test here
-  suppressWarnings(run_app())
+  run_app()
 
   expect_identical(getOption("shiny.maxRequestSize"), 200 * 1024^2)
 })
@@ -138,8 +137,7 @@ test_that("run_app() raises Shiny's 5 MB upload limit so real GTFS feeds fit", {
 test_that("run_app() keeps an upload limit the deployment already set", {
   withr::local_options(shiny.maxRequestSize = 500 * 1024^2)
 
-  # app_ui() emits a pre-existing bslib navigation warning; not under test here
-  suppressWarnings(run_app())
+  run_app()
 
   expect_identical(getOption("shiny.maxRequestSize"), 500 * 1024^2)
 })

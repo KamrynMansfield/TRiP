@@ -65,7 +65,7 @@ write_gtfs_zip <- function(tables = gtfs_fixture_tables(),
   }
 
   zip_path <- file.path(dir, "gtfs.zip")
-  withr::with_dir(feed_dir, utils::zip(zip_path, list.files(), flags = "-q"))
+  zip::zip(zip_path, list.files(feed_dir, full.names = TRUE), mode = "cherry-pick")
   zip_path
 }
 

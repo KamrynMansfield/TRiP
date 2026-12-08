@@ -37,18 +37,19 @@ Imports:
     zoo,
     jsonlite,
     purrr,
-    httr
+    httr,
+    zip
 URL: https://github.com/KamrynMansfield/TRiP, https://kamrynmansfield.github.io/TRiP/
 BugReports: https://github.com/KamrynMansfield/TRiP/issues
 Depends: 
-    R (>= 3.5)
+    R (>= 4.1)
 LazyData: true
 Config/roxygen2/version: 8.1.0
 Suggests: 
     knitr,
     rmarkdown,
     lwgeom,
-    testthat (>= 3.3.0),
+    testthat (>= 3.3.2),
     withr
 Config/testthat/edition: 3
 VignetteBuilder: knitr

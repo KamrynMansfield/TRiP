@@ -8,3 +8,6 @@
 ^README\.Rmd$
 ^\.Renviron$
 ^tests/testthat/_problems$
+^data-raw$
+^tests/testthat/testthat-problems\.rds$
+^\.playwright-mcp$

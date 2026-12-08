@@ -37,34 +37,6 @@
 #' @export
 app_server <- function(input, output, session){
 
-
-
-  # showNotification("Checking Census website",
-  #                  type = "message",
-  #                  duration = 5)
-  #
-  # # when the app loads, check to see if the census website is up and running
-  # res <- tryCatch(
-  #   httr::HEAD("https://www.census.gov", httr::timeout(5)),
-  #   error = function(e) NULL
-  # )
-  # census_works <- !is.null(res) && httr::status_code(res) < 400
-  #
-  # if(census_works == FALSE){
-  #   showModal(
-  #     modalDialog(
-  #       title = "ERROR",
-  #       easy_close = TRUE,
-  #       "census doesn't work"
-  #     )
-  #   )
-  # } else{
-  #   showNotification("census works!",
-  #                    type = "message",
-  #                    duration = 2)
-  # }
-
-
   census_works <- census_api_up()
 
   # getting the max acs year available to be used in later functions.
@@ -186,30 +158,6 @@ app_server <- function(input, output, session){
     bslib::nav_select("main_nav", "pan_2")
   })
 
-
-  # output$textWarn1 <- renderText({
-  #   if (input$qRedesign == "" & input$qUniversity == "" & input$qRail == ""){
-  #     paste("This app might be useful to your agency :)")
-  #   } else{
-  #     paste(input$qRedesign)
-  #   }
-  # })
-  #
-  # output$textWarn2 <- renderText({
-  #   if (input$qRedesign == "" & input$qUniversity == "" & input$qRail == ""){
-  #     paste("")
-  #   } else{
-  #     paste(input$qUniversity)
-  #   }
-  # })
-  #
-  # output$textWarn3 <- renderText({
-  #   if (input$qRedesign == "" & input$qUniversity == "" & input$qRail == ""){
-  #     paste("")
-  #   } else{
-  #     paste(input$qRail)
-  #   }
-  # })
 
   #### 2. RIDERSHIP DATA UPLOAD ####
 
@@ -834,14 +782,6 @@ app_server <- function(input, output, session){
   })
 
 
-  # fare_tbl <- data.frame(change_date = "2024-06-20",
-  #                        prev_fare = 2,
-  #                        new_fare = 2.5)
-  #
-  # brt_tbl <- data.frame(change_date_brt = "2023-04-14",
-  #                       routes_brt = "14")
-
-
   # Show a preview of the input that was just uploaded
   # five-row preview of the upload, read-only
   output$input_data <- renderDT({
@@ -1413,7 +1353,6 @@ If these are the routes and counties you expected, you are ready for the next st
       ))
 
     table |>
-      # left_join(var_table, by = "vars") |>
       select("Variable", "Coef", "P.value", "pval") |>
       gt() |>
       # when it is above 10% threshold
@@ -1499,10 +1438,6 @@ If these are the routes and counties you expected, you are ready for the next st
                  }
 
                  new_vars <- all_vars[all_vars %in% new_selected]
-
-                 # updateSelectizeInput(inputId = "variables",
-                 #                      choices = new_vars,
-                 #                      selected = new_vars)
 
                  updateSelectizeInput(inputId = "variables_forced",
                                       choices = all_vars,
@@ -1659,12 +1594,6 @@ If these are the routes and counties you expected, you are ready for the next st
   # "Continue With This Model" under the default model
   observeEvent(input$use_this_model_button, {
     req(first_model())
-
-    # if (model_ran() == FALSE){ # if the second model was not run, then use the first model
-    #   m <- isolate(first_model())
-    # } else{
-    #   m <- isolate(model())
-    # }
 
     m <- isolate(first_model())
 
@@ -1949,7 +1878,6 @@ If these are the routes and counties you expected, you are ready for the next st
       final_coefs <- coef(selected_model())
     } else{
       updated_coefs <- input$forced_coef_checkbox
-      # updated_coefs <- c("vrm","gas","fares")
 
       new_coefs <- c(vrm = .45, gas = .15, fares = -0.3, brt = 0.26)
       new_coefs <- new_coefs[names(new_coefs) %in% updated_coefs]
@@ -2316,12 +2244,6 @@ If these are the routes and counties you expected, you are ready for the next st
 
 
   #### 7. VISUALIZATION PAGE ####
-
-  # observeEvent(input$save_route_scenario, {
-  #
-  #   req(df)
-  # })
-
   observeEvent(input$buttonRun, {
     req(forecast_df())
 
@@ -2372,8 +2294,7 @@ If these are the routes and counties you expected, you are ready for the next st
     bindEvent(input$go_to_export)
 
   # Handle the ZIP download
-  # Writes one PNG per route to a temp directory and zips them. The "-j" flag
-  # flattens the archive so it contains files rather than nested temp folders.
+  # One PNG per route, zipped without folder paths.
   output$download_plots <- downloadHandler(
     filename = function() {
       paste0("ridership_plots_", Sys.Date(), ".zip")
@@ -2382,14 +2303,9 @@ If these are the routes and counties you expected, you are ready for the next st
       req(forecast_df())
 
       forecast_df <- forecast_df()
-      routes <- c(unique(forecast_df$route_id),"all_routes")
 
-      files_to_zip <- get_files_to_zip(forecast_df, routes)
-
-      # Zip the files. 'file' is the target path Shiny provides for the final download.
-      # use zip::zip() or R's native utils::zip()
-      utils::zip(zipfile = file, files = files_to_zip, flags = "-j")
-      # Note: The "-j" flag junk-paths, meaning it zips just the files without keeping the absolute temp folder structure
+      # forecast_df already holds the "all_routes" total
+      write_plots_zip(forecast_df, unique(forecast_df$route_id), file)
     },
     contentType = "application/zip"
   )

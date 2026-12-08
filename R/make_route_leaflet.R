@@ -31,9 +31,6 @@ make_route_leaflet <- function(routes_sf, county_sf = NULL){
   # TODO: make sure the key is working when I publish it.
   my_carto_key <- Sys.getenv("CARTO_API_KEY")
 
-  # routes_sf <- get_gtfs_routes("../test_files/nashville_gtfs.zip")
-  # county_sf <- find_overlapping_counties(routes_sf)
-
   if (is.null(county_sf)){
     leaflet(routes_sf) |>
 

@@ -67,7 +67,3 @@ get_tract_geometry <- function(state_fips, county_fips, years){
     return(NULL)
   }
 }
-
-# state_fips <- unique(county_sf$STATEFP)
-# county_fips <- unique(county_sf$COUNTYFP)
-# tract_geom <- get_tract_geometry(state_fips, county_fips, 2020:2024)

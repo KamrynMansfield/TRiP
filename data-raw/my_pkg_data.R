@@ -4,17 +4,12 @@
 load("inst/extdata/state_planes_crs.rda")
 
 # US Counties Data
-us_counties <- readRDS("inst/extdata/us_counties.rds")
-
-# Gas Price Data
-# gas <- readr::read_csv("inst/extdata/Midwest_All_Grades_All_Formulations_Retail_Gasoline_Prices.csv",
-#                 skip = 4) |>
-#   dplyr::rename(date = "Month",
-#          gas_price = "Midwest All Grades All Formulations Retail Gasoline Prices Dollars per Gallon") |>
-#   dplyr::mutate(date = lubridate::my(date),
-#          month = lubridate::month(date),
-#          year = lubridate::year(date)) |>
-#   dplyr::select(-date)
+# The county layer is the Census cartographic boundary file (see
+# ?find_overlapping_counties). The only copy is the one in R/sysdata.rda, so
+# load it from there and save it again with the other data sets.
+sysdata <- new.env()
+load("R/sysdata.rda", envir = sysdata)
+us_counties <- sysdata$us_counties
 
 eia_region_df <- readr::read_csv("inst/extdata/eia_PADD_regions.csv")
 
