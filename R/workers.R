@@ -190,14 +190,18 @@ worker_call <- function(fn_name, args, timeout_sec = NULL) {
     setTimeLimit(elapsed = timeout_sec, transient = TRUE)
   }
 
+  timed_out <- function() {
+    setTimeLimit(cpu = Inf, elapsed = Inf, transient = FALSE)
+    worker_failure(fn_name, paste0(
+      "The step did not finish in the time limit of ", timeout_sec,
+      if (identical(as.numeric(timeout_sec), 1)) " second." else " seconds."
+    ))
+  }
+
   failure <- function(step, e) {
     # R stops the function with this message when the time limit is reached
     if (grepl("reached elapsed time limit", conditionMessage(e), fixed = TRUE)) {
-      setTimeLimit(cpu = Inf, elapsed = Inf, transient = FALSE)
-      return(worker_failure(fn_name, paste0(
-        "The step did not finish in the time limit of ", timeout_sec,
-        if (identical(as.numeric(timeout_sec), 1)) " second." else " seconds."
-      )))
+      return(timed_out())
     }
     worker_failure(step, conditionMessage(e))
   }
@@ -205,7 +209,10 @@ worker_call <- function(fn_name, args, timeout_sec = NULL) {
   tryCatch(
     list(ok = TRUE, value = do.call(get(fn_name, envir = asNamespace("TRiP")), args)),
     trip_step_error = function(e) failure(e$step, e),
-    error = function(e) failure(fn_name, e)
+    error = function(e) failure(fn_name, e),
+    # During a request to another server, the time limit arrives as an
+    # interrupt. Nothing else interrupts a worker.
+    interrupt = function(e) timed_out()
   )
 }
 
