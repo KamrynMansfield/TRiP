@@ -17,3 +17,4 @@
 ^render\.yaml$
 ^app\.R$
 ^\.Renviron\.example$
+^README\.html$
