@@ -141,3 +141,50 @@ acs_long_fixture <- function(scale = 1) {
     geometry = rep(sf::st_geometry(tract), length(values))
   )
 }
+
+# Runs the event loop until the background tasks of a testServer() session
+# are complete and the server has reacted to their results.
+wait_for_tasks <- function(session) {
+  for (i in 1:50) {
+    while (!later::loop_empty()) later::run_now()
+    session$flushReact()
+    if (later::loop_empty()) break
+  }
+  invisible(NULL)
+}
+
+# Replaces the worker pool with promises that the test resolves by hand, to
+# look at the server while a task is still in progress. Returns an environment:
+# `$calls` lists the functions that were started, and `$finish(i)` completes
+# call `i` in the test process.
+local_manual_workers <- function(env = parent.frame()) {
+  pool <- new.env()
+  pool$calls <- character(0)
+  pool$resolvers <- list()
+  pool$args <- list()
+  pool$finish <- function(i = length(pool$resolvers)) {
+    pool$resolvers[[i]](worker_call(pool$calls[[i]], pool$args[[i]]))
+  }
+  testthat::local_mocked_bindings(
+    run_in_worker = function(fn_name, args) {
+      promises::promise(function(resolve, reject) {
+        i <- length(pool$calls) + 1
+        pool$calls[[i]] <- fn_name
+        pool$args[[i]] <- args
+        pool$resolvers[[i]] <- resolve
+      })
+    },
+    .env = env
+  )
+  pool
+}
+
+# Route-level monthly Census data in the shape prepare_census_data() returns.
+census_result_fixture <- function(routes = c("1", "2"), years = 2020:2023) {
+  grid <- expand.grid(route_id = routes, year = years, month = 1:12, stringsAsFactors = FALSE)
+  data.frame(
+    route_id = grid$route_id,
+    date = as.Date(sprintf("%d-%02d-01", grid$year, grid$month)),
+    workers_16_over = 1000 + 10 * (grid$year - 2020) + as.numeric(grid$route_id)
+  )
+}

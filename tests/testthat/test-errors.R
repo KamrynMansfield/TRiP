@@ -205,10 +205,13 @@ test_that("a failed gas price download is logged and the model goes on without i
 
   shiny::testServer(app_server, {
     expect_message(
-      session$setInputs(
-        upload_data = upload_value(csv_path),
-        upload_routes = upload_value(zip_path)
-      ),
+      {
+        session$setInputs(
+          upload_data = upload_value(csv_path),
+          upload_routes = upload_value(zip_path)
+        )
+        wait_for_tasks(session)
+      },
       "ERROR step=gas_prices .*: EIA API returned 503"
     )
 
@@ -233,7 +236,10 @@ test_that("a failed Census download shows the cause and keeps the session alive"
     )
 
     expect_message(
-      session$setInputs(get_acs = 1),
+      {
+        session$setInputs(get_acs = 1)
+        wait_for_tasks(session)
+      },
       "ERROR step=acs .*: ACS download failed for 2023: Invalid Key"
     )
 
@@ -260,7 +266,10 @@ test_that("an unexpected error in the Census step is logged and shown", {
     )
 
     expect_message(
-      session$setInputs(get_acs = 1),
+      {
+        session$setInputs(get_acs = 1)
+        wait_for_tasks(session)
+      },
       "ERROR step=census .*: subscript out of bounds"
     )
 

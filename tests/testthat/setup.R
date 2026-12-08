@@ -13,3 +13,8 @@ withr::local_envvar(
   TRIP_CACHE_DIR = withr::local_tempdir(.local_envir = testthat::teardown_env()),
   .local_envir = testthat::teardown_env()
 )
+
+# No worker processes by default: slow steps run in the test process, in a
+# promise that is already resolved. The server code path is the same as with
+# workers. test-async.R starts real workers for the tests that need them.
+withr::local_envvar(TRIP_WORKERS = "0", .local_envir = testthat::teardown_env())
