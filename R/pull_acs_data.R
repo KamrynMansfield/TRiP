@@ -43,7 +43,6 @@ pull_acs_data <- function(county_sf, years = 2024, key = NULL){
 
   geography_name <- "tract" # census tract is geography for 5-year estimates
   acs_estimate <- "acs5"    # 5-year estimates, do acs1 for 1-year estimates
-  # table_names <- c("B08006","B08201", "DP05","S0802","S2301") # these are the tables we want
 
   # the exact variable IDs requested; combine_acs_data() maps these to readable names
   vars <- c("B08006_001", "B08006_017", "B08006_016", "B08006_002", "B08006_008", "B08006_014", "B08006_015", "S0802_C01_039", "S0802_C01_040", "S0802_C01_037", "S0802_C01_001", "S0802_C01_010", "S0802_C01_093","DP05_0001", "S2301_C02_001", "S2301_C03_001", "S2301_C04_001", "B08201_001", "B08201_002")
@@ -93,5 +92,3 @@ pull_acs_data <- function(county_sf, years = 2024, key = NULL){
 
   return(year_list)
 }
-
-# acs_data_list <- pull_acs_data(county_sf, 2020:2024)

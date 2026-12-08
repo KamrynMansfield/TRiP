@@ -99,10 +99,3 @@ extract_gtfs_files <- function(zip_path, files, exdir) {
   utils::unzip(zip_path, files = matched, exdir = exdir, junkpaths = TRUE)
   stats::setNames(file.path(exdir, files), files)
 }
-
-# route_geom <- get_gtfs_routes("../data/Nashville/GTFS/2024-12-16.zip")
-
-# gtfs_zip_file <- "../data/MARTA Data/marta_gtfs_12-14-2021.zip"
-#
-# route_geom <- comb_shapes_routes |>
-#   filter(route_id %in% bus_routes)

@@ -40,17 +40,16 @@
 #'   census_tract_geom, route_geom
 #' )
 #' }
-
-# tract_geom <- census_tract_geom
-
 create_intersecting_tract_percentages <- function(tract_geom, route_geom){
 
   ## Creating a buffer around the routes
   # finding the appropriate state plane coordinate reference system
   crs <- get_crs(route_geom)
 
-  # s2 spherical geometry on for the simplify step (data is still lat/long here)
-  sf_use_s2(TRUE)
+  # s2 spherical geometry on for the simplify step (data is still lat/long here).
+  # The setting is global to the R process, so put the caller's value back on exit.
+  old_s2 <- suppressMessages(sf_use_s2(TRUE))
+  on.exit(suppressMessages(sf_use_s2(old_s2)), add = TRUE)
 
   # thinning the route vertices dramatically speeds up buffering and
   # intersection for large agencies, at negligible cost to accuracy
@@ -58,7 +57,7 @@ create_intersecting_tract_percentages <- function(tract_geom, route_geom){
     st_transform(crs)
 
   # use planar geometry since we are using a projected coordinate system
-  sf_use_s2(FALSE)
+  suppressMessages(sf_use_s2(FALSE))
 
   # create a 1/4 mile buffer around each route
   # (402.336 m == 0.25 mi; units are meaningful now that the CRS is projected)
@@ -90,10 +89,6 @@ create_intersecting_tract_percentages <- function(tract_geom, route_geom){
     # (prefiltering makes the expensive st_intersection() call much cheaper)
     tracts_touching <- tracts[lengths(intersections) > 0, ]
 
-    # Reproject to a projected CRS (e.g., NAD83 / Conus Albers)
-    # target_crs <- 5070  # EPSG:5070 (USA Contiguous Albers Equal Area)
-    # tracts_touching <- st_transform(tracts_touching, target_crs)
-    # shapes_buffered <- st_transform(shapes_buffered, target_crs)
 
     # Perform intersection between tracts and buffered shapes
     # this returns one row per tract/route overlap, carrying both sets of columns
@@ -120,54 +115,3 @@ create_intersecting_tract_percentages <- function(tract_geom, route_geom){
 
   return(combined_intersections)
 }
-
-
-## This was just me creating some plots to see how the atlanta
-## data is much quicker when it is smaller
-#
-# r115 <- route_geom[115,]
-#
-# coords <- st_coordinates(r115)
-# point_coords <- c(coords[[1,1]], coords[[1,2]])
-# st_point(point_coords)
-# points_list <- list(st_point(point_coords), st_point(point_coords))
-#
-#
-# points_list <- list()
-# for (i in 1:nrow(coords)){
-#   point_coords <- c(coords[[i,1]], coords[[i,2]])
-#   points_list[[i]] <- st_point(point_coords)
-# }
-#
-# r115_points <- st_as_sf(data.frame(id = 1:nrow(coords)),geometry = points_list, crs = 4326)
-#
-#
-# ggplot() +
-#   geom_sf(data = r115, color ="black") +
-#   geom_sf(data = r115_points, color ="red") +
-#   theme_void()
-#
-#
-# r115_simplified <- route_geom[115,] |>
-#   st_simplify(dTolerance = 2)
-#
-# coords <- st_coordinates(r115_simplified)
-# point_coords <- c(coords[[1,1]], coords[[1,2]])
-# st_point(point_coords)
-# points_list <- list(st_point(point_coords), st_point(point_coords))
-#
-#
-# points_list <- list()
-# for (i in 1:nrow(coords)){
-#   point_coords <- c(coords[[i,1]], coords[[i,2]])
-#   points_list[[i]] <- st_point(point_coords)
-# }
-#
-# r115_simplified_points <- st_as_sf(data.frame(id = 1:nrow(coords)),geometry = points_list, crs = 4326)
-#
-#
-# ggplot() +
-#   geom_sf(data = r115, color ="black") +
-#   geom_sf(data = r115_simplified_points, color ="red") +
-#   theme_void()
-#

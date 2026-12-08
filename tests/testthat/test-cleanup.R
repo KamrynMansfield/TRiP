@@ -37,9 +37,10 @@ test_that("create_intersecting_tract_percentages() restores the s2 setting", {
     old <- suppressMessages(sf::sf_use_s2(setting))
     withr::defer(suppressMessages(sf::sf_use_s2(old)))
 
-    result <- suppressMessages(
+    # sf warns that attributes are assumed constant; that is expected here
+    result <- suppressWarnings(suppressMessages(
       create_intersecting_tract_percentages(tract_fixture(), route_fixture())
-    )
+    ))
 
     expect_identical(sf::sf_use_s2(), setting)
     expect_equal(result$percent_of_buffer, 1, tolerance = 0.01)

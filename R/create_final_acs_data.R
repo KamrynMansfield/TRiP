@@ -60,12 +60,6 @@ create_final_acs_data <- function(combined_acs_data, intersecting_tracts, start_
            GEOID = as.character(GEOID))
 
   # if (start_month >= 2025){
-  #   tract_data <- tract_data |>
-  #     mutate(year = year + 1)
-  #   acs_data <- acs_data |>
-  #     mutate(year = year + 1)
-  # }
-
   # if the tract vintages and the ACS years don't line up, keep only the years
   # present in both and tell the user some rows were dropped
   if (sum(unique(acs_data$year) %in% (unique(tract_data$year))) != length(unique(acs_data$year))){

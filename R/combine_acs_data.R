@@ -85,5 +85,3 @@ combine_acs_data <- function(pulled_acs_list){
   return(final_df_edit)
 
 }
-
-# combined_acs <- combine_acs_data(acs_data_list)

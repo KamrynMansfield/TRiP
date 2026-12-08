@@ -8,3 +8,4 @@
 ^README\.Rmd$
 ^\.Renviron$
 ^tests/testthat/_problems$
+^data-raw$

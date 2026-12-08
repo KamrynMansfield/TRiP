@@ -13,30 +13,6 @@
 # observed month means the route fixed effects cancel out and never need to be
 # extracted.
 
-# coefs <- final_coefs
-# data_xlsx <- vrm_data
-# acs_data <- acs
-# gas_data <- "data/Midwest_All_Grades_All_Formulations_Retail_Gasoline_Prices.csv"
-# scenario_inputs_df <- scenario_df
-# start_year <- NULL
-# start_month <- NULL
-
-# scenario_inputs_df_with_routes <- expand.grid("Route" = routes,
-#   "Variable" = names(elasticities),
-#                           "Low.Estimate" = "-1",
-#                           "Mid.Estimate" = "2%",
-#                           "High.Estimate" = "5%")
-
-# scenario_inputs_df <- expand.grid("Variable" = names(elasticities),
-#                           "Low.Estimate" = "-1%",
-#                           "Mid.Estimate" = "2%",
-#                           "High.Estimate" = "5%")
-#
-# new_scenario_inputs_df <- data.frame(variable = scenario_inputs_df$Variable,
-#                                      Low = scenario_inputs_df$Low.Estimate,
-#                                      Mid = scenario_inputs_df$Mid.Estimate,
-#                                      High = scenario_inputs_df$High.Estimate)
-
 
 # In the data, there are a few potential variables that won't be logged
 # year, year^2, month, brt
