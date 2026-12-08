@@ -55,11 +55,66 @@ data "aws_iam_policy_document" "deploy" {
     resources = ["*"]
   }
 
+  # Packer can start only one kind of instance, in the subnet and the
+  # security group of this project.
   statement {
-    sid = "PackerBuild"
+    sid       = "PackerStartsOnlyTheBuildInstanceType"
+    actions   = ["ec2:RunInstances"]
+    resources = ["arn:aws:ec2:${var.region}:${local.account_id}:instance/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "ec2:InstanceType"
+      values   = ["t4g.medium"]
+    }
+  }
+
+  statement {
+    sid     = "PackerStartsItInThisNetwork"
+    actions = ["ec2:RunInstances"]
+    resources = concat(
+      aws_subnet.public[*].arn,
+      [
+        aws_security_group.instance.arn,
+        "arn:aws:ec2:${var.region}:${local.account_id}:network-interface/*",
+        "arn:aws:ec2:${var.region}:${local.account_id}:volume/*",
+        "arn:aws:ec2:${var.region}:${local.account_id}:key-pair/*",
+        "arn:aws:ec2:${var.region}::image/*",
+      ]
+    )
+  }
+
+  # Tags on an instance or a volume: only when Packer creates it. The role
+  # cannot put the "image-build" tag on an instance that exists and then end
+  # it or connect to it.
+  statement {
+    sid     = "PackerTagsWhatItStarts"
+    actions = ["ec2:CreateTags"]
+    resources = [
+      "arn:aws:ec2:${var.region}:${local.account_id}:instance/*",
+      "arn:aws:ec2:${var.region}:${local.account_id}:volume/*",
+      "arn:aws:ec2:${var.region}:${local.account_id}:network-interface/*",
+    ]
+    condition {
+      test     = "StringEquals"
+      variable = "ec2:CreateAction"
+      values   = ["RunInstances"]
+    }
+  }
+
+  statement {
+    sid     = "PackerTagsImages"
+    actions = ["ec2:CreateTags"]
+    resources = [
+      "arn:aws:ec2:${var.region}::image/*",
+      "arn:aws:ec2:${var.region}::snapshot/*",
+    ]
+  }
+
+  statement {
+    sid = "PackerMakesTheImage"
     actions = [
-      "ec2:RunInstances", "ec2:CreateTags", "ec2:CreateImage", "ec2:RegisterImage",
-      "ec2:CreateKeyPair", "ec2:DeleteKeyPair", "ec2:CreateSnapshot", "ec2:ModifyImageAttribute",
+      "ec2:CreateImage", "ec2:RegisterImage", "ec2:CreateKeyPair", "ec2:DeleteKeyPair",
+      "ec2:CreateSnapshot", "ec2:ModifyImageAttribute",
     ]
     resources = ["*"]
     condition {
@@ -118,7 +173,7 @@ data "aws_iam_policy_document" "deploy" {
   # --- Deploy the image ---
   statement {
     sid       = "SetTheImageOfProduction"
-    actions   = ["ssm:PutParameter", "ssm:GetParameter"]
+    actions   = ["ssm:PutParameter", "ssm:GetParameter", "ssm:GetParameters"]
     resources = [aws_ssm_parameter.ami_id.arn]
   }
 

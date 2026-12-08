@@ -39,4 +39,4 @@ Type `exit` to end the session.
 
 - Do not repair the instance by hand and leave it. The next deploy or replacement removes your change. Put the change in `packer/` or `infra/`.
 - Do not print the secrets. `/run/trip/app.env` holds the API keys.
-- If the instance is in a bad state, replace it: `aws autoscaling start-instance-refresh --auto-scaling-group-name trip-prod`.
+- If the instance is in a bad state, replace it: `aws autoscaling start-instance-refresh --auto-scaling-group-name trip-prod --preferences MinHealthyPercentage=0`.

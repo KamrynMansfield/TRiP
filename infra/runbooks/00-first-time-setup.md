@@ -117,7 +117,7 @@ Do this test one time, at a time when a short stop of the app is acceptable.
    sudo systemctl stop trip-watchdog.timer trip.service
    ```
 
-3. Wait 6 minutes. PagerDuty must page you with `trip-prod-app-down`.
+3. Wait 12 minutes. PagerDuty must page you with `trip-prod-app-down`.
 4. Start them again:
 
    ```sh

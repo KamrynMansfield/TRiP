@@ -2,7 +2,9 @@
 
 PagerDuty paged you with `trip-prod-app-down` or `trip-prod-tunnel-down`, or a user reports that the site does not open.
 
-The instance tries to repair itself for 10 minutes, and then the Auto Scaling group replaces it. A page means that 5 minutes passed with no recovery. **If you can wait 15 more minutes, the problem frequently goes away with no action.**
+The instance starts a failed service again after 3 minutes. If the app does not recover in 10 minutes, the Auto Scaling group replaces the instance. A page means that 10 minutes passed with no recovery. **If the app is the cause, a new instance is usually in operation 5 to 10 minutes after the page, with no action.**
+
+A tunnel that does not connect does not cause a new instance, because the usual cause is on the side of Cloudflare.
 
 ## 1. Find What Is Down
 
@@ -14,7 +16,7 @@ The instance tries to repair itself for 10 minutes, and then the Auto Scaling gr
 | The app opens | The problem is over, or it is only the report from the instance. | Step 2 |
 | A Cloudflare error page, code 1033 or 530 | The tunnel is not connected. | Step 2 |
 | A Cloudflare error page, code 502 or 504 | The tunnel is connected but the app does not answer. | Step 2 |
-| A Cloudflare error page, code 52x, and <https://www.cloudflarestatus.com> shows an incident | Cloudflare has a problem. | Wait. There is nothing to repair in AWS. |
+| Any Cloudflare error page, and <https://www.cloudflarestatus.com> shows an incident for tunnels or for the network | Cloudflare has a problem. | Wait. There is nothing to repair in AWS. The instance connects again when Cloudflare is in operation. Write a note in the PagerDuty incident. |
 | The browser cannot find the host | A DNS problem. | [The DNS record is gone](#the-dns-record-is-gone) |
 
 ## 2. Look at the Instance
@@ -51,7 +53,7 @@ aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names trip-pro
 A new instance from the image is the quickest repair for most problems. The app is out of operation for approximately 3 minutes.
 
 ```sh
-aws autoscaling start-instance-refresh --auto-scaling-group-name trip-prod
+aws autoscaling start-instance-refresh --auto-scaling-group-name trip-prod --preferences MinHealthyPercentage=0
 ```
 
 Wait 5 minutes. Then do step 1 again.
@@ -60,7 +62,7 @@ If the new instance has the same problem, the image is bad. Roll back to the ima
 
 ## The Instance Is Replaced Again and Again
 
-The alarm `trip-prod-instance-replaced-again` tells you that the group replaced the instance 2 or more times in one hour. The watchdog reports "unhealthy" when the app or the tunnel does not recover in 10 minutes.
+The alarm `trip-prod-instance-replaced-again` tells you that the group replaced the instance 2 or more times in one hour. The watchdog reports "unhealthy" when the app does not recover in 10 minutes.
 
 1. Roll back to the image before the newest one ([04](04-deploy-and-roll-back.md#roll-back)).
 2. If the rollback does not help, the cause is not the image. Look at the secrets (step 3) and at Cloudflare (step 1).
@@ -72,7 +74,7 @@ OpenTofu makes the tunnel and writes its token to Parameter Store.
 ```sh
 cd infra
 tofu apply    # writes the current token again
-aws autoscaling start-instance-refresh --auto-scaling-group-name trip-prod
+aws autoscaling start-instance-refresh --auto-scaling-group-name trip-prod --preferences MinHealthyPercentage=0
 ```
 
 ## The DNS Record Is Gone

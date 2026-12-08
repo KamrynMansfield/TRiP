@@ -24,15 +24,17 @@ resource "aws_cloudwatch_log_group" "os_updates" {
 # alarm also goes off when the metric stops, which is what occurs when the
 # instance is gone.
 resource "aws_cloudwatch_metric_alarm" "app_down" {
-  alarm_name          = "${var.name}-app-down"
-  alarm_description   = "Runbook: ${local.runbooks}/02-site-is-down.md | The app did not answer its health check for 5 minutes, or the instance sent no report."
-  namespace           = "TRiP"
-  metric_name         = "AppHealthy"
-  dimensions          = local.asg_dims
-  statistic           = "Minimum"
-  period              = 60
-  evaluation_periods  = 5
-  datapoints_to_alarm = 5
+  alarm_name        = "${var.name}-app-down"
+  alarm_description = "Runbook: ${local.runbooks}/02-site-is-down.md | The app did not answer its health check for 10 minutes, or the instance sent no report."
+  namespace         = "TRiP"
+  metric_name       = "AppHealthy"
+  dimensions        = local.asg_dims
+  statistic         = "Minimum"
+  period            = 60
+  # 10 minutes: a deploy or a restart for updates stops the reports for 3 to
+  # 5 minutes, and must not page.
+  evaluation_periods  = 10
+  datapoints_to_alarm = 10
   comparison_operator = "LessThanThreshold"
   threshold           = 1
   treat_missing_data  = "breaching"
@@ -43,14 +45,14 @@ resource "aws_cloudwatch_metric_alarm" "app_down" {
 
 resource "aws_cloudwatch_metric_alarm" "tunnel_down" {
   alarm_name          = "${var.name}-tunnel-down"
-  alarm_description   = "Runbook: ${local.runbooks}/02-site-is-down.md | The Cloudflare Tunnel was not connected for 5 minutes. Visitors cannot get to the app."
+  alarm_description   = "Runbook: ${local.runbooks}/02-site-is-down.md | The Cloudflare Tunnel was not connected for 10 minutes. Visitors cannot get to the app."
   namespace           = "TRiP"
   metric_name         = "TunnelReady"
   dimensions          = local.asg_dims
   statistic           = "Minimum"
   period              = 60
-  evaluation_periods  = 5
-  datapoints_to_alarm = 5
+  evaluation_periods  = 10
+  datapoints_to_alarm = 10
   comparison_operator = "LessThanThreshold"
   threshold           = 1
   treat_missing_data  = "notBreaching" # app_down covers an instance that is gone
@@ -93,17 +95,17 @@ resource "aws_cloudwatch_metric_alarm" "disk_high" {
   ok_actions          = [aws_sns_topic.notify.arn]
 }
 
-resource "aws_cloudwatch_metric_alarm" "cpu_credits_low" {
-  alarm_name          = "${var.name}-cpu-credits-low"
-  alarm_description   = "Runbook: ${local.runbooks}/03-memory-and-workers.md#cpu-credits | The instance has few CPU credits left. When they are gone, the app becomes slow."
+resource "aws_cloudwatch_metric_alarm" "cpu_credits_charged" {
+  alarm_name          = "${var.name}-cpu-credits-charged"
+  alarm_description   = "Runbook: ${local.runbooks}/03-memory-and-workers.md#cpu-credits | The instance used more CPU than its type includes for 3 hours. AWS charges for the difference."
   namespace           = "AWS/EC2"
-  metric_name         = "CPUCreditBalance"
+  metric_name         = "CPUSurplusCreditsCharged"
   dimensions          = local.asg_dims
-  statistic           = "Minimum"
-  period              = 300
+  statistic           = "Maximum"
+  period              = 3600
   evaluation_periods  = 3
-  comparison_operator = "LessThanThreshold"
-  threshold           = 100 # a full balance for t4g.medium is 576
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = 0
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.notify.arn]
   ok_actions          = [aws_sns_topic.notify.arn]
@@ -170,7 +172,8 @@ resource "aws_cloudwatch_metric_alarm" "worker_died" {
 }
 
 # The instance was replaced by the Auto Scaling group. This is expected one
-# time for each deploy. Two or more in one hour is a sign of a problem.
+# time for each deploy. One replacement shows in the metric for a few
+# minutes. 8 minutes in one hour is a sign of 2 or more replacements.
 resource "aws_cloudwatch_metric_alarm" "instance_replaced_again" {
   alarm_name          = "${var.name}-instance-replaced-again"
   alarm_description   = "Runbook: ${local.runbooks}/02-site-is-down.md#the-instance-is-replaced-again-and-again | The instance was replaced 2 or more times in one hour."
@@ -180,7 +183,7 @@ resource "aws_cloudwatch_metric_alarm" "instance_replaced_again" {
   statistic           = "Maximum"
   period              = 60
   evaluation_periods  = 60
-  datapoints_to_alarm = 2
+  datapoints_to_alarm = 8
   comparison_operator = "GreaterThanOrEqualToThreshold"
   threshold           = 1
   treat_missing_data  = "notBreaching"
@@ -271,6 +274,7 @@ resource "aws_sns_topic_policy" "inspector" {
       Principal = { Service = "events.amazonaws.com" }
       Action    = "sns:Publish"
       Resource  = aws_sns_topic.inspector.arn
+      Condition = { ArnEquals = { "aws:SourceArn" = aws_cloudwatch_event_rule.inspector_findings.arn } }
     }]
   })
 }

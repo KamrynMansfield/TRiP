@@ -56,7 +56,20 @@ test_that("the app listens only on the instance itself and does not run as root"
   expect_true("Restart=always" %in% unit)
   # the secrets come from a file on a memory file system, not from the unit
   expect_true("EnvironmentFile=/run/trip/app.env" %in% unit)
+  # the app cannot get the credentials of the instance role
+  expect_true("IPAddressDeny=169.254.169.254" %in% unit)
+  # a worker that Linux stops for memory does not stop the app
+  expect_true("OOMPolicy=continue" %in% unit)
   expect_false(any(grepl("API_KEY=", unit, fixed = TRUE)))
+})
+
+test_that("the instance that builds the image cannot read the secrets", {
+  iam <- paste(read_repo_file("infra", "iam.tf"), collapse = "\n")
+  deny <- sub('(?s).*data "aws_iam_policy_document" "image_build_no_secrets" \\{(.*?)\n\\}.*', "\\1", iam, perl = TRUE)
+
+  expect_match(deny, 'effect\\s+= "Deny"')
+  expect_match(deny, "ssm:GetParameter", fixed = TRUE)
+  expect_match(iam, "policy = data.aws_iam_policy_document.image_build_no_secrets.json", fixed = TRUE)
 })
 
 test_that("the image and the Dockerfile use the same R version", {

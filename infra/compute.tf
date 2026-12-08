@@ -44,11 +44,13 @@ resource "aws_launch_template" "trip" {
     }
   }
 
-  # "standard" stops the instance from using more CPU credits than it has,
-  # so the cost cannot go above the instance price. A busy instance becomes
-  # slow, and the CPU credit alarm tells you.
+  # A new t4g instance starts with no CPU credits. In "standard" mode it
+  # would then have only 20% of each CPU for hours after each deploy.
+  # "unlimited" lets it use the CPU and pay for the difference: at most
+  # approximately $0.04 for each CPU-hour above the baseline. The CPU credit
+  # alarm and the budget alarm tell you if that becomes regular.
   credit_specification {
-    cpu_credits = "standard"
+    cpu_credits = "unlimited"
   }
 
   monitoring {
@@ -61,6 +63,7 @@ resource "aws_launch_template" "trip" {
       Name              = var.name
       Project           = var.name
       TripParameterPath = var.parameter_path
+      TripAsgName       = local.asg_name
     }
   }
 
@@ -95,13 +98,10 @@ resource "aws_autoscaling_group" "trip" {
   # starts. The app is out of operation for approximately 3 minutes. Two
   # instances at the same time would divide the requests of one user
   # between them, which a Shiny session cannot survive.
-  instance_refresh {
-    strategy = "Rolling"
-    preferences {
-      min_healthy_percentage = 0
-      instance_warmup        = 120
-    }
-  }
+  #
+  # The deploy workflow and the runbooks start the replacement with
+  # "aws autoscaling start-instance-refresh --preferences MinHealthyPercentage=0",
+  # which stops the old instance before it starts the new one.
 
   metrics_granularity = "1Minute"
   enabled_metrics     = ["GroupInServiceInstances", "GroupDesiredCapacity", "GroupTerminatingInstances"]

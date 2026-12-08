@@ -97,7 +97,7 @@ jobs:
             -var instance_profile=trip-prod-image-build trip.pkr.hcl
 
       - name: Shell scripts
-        run: shellcheck packer/provision.sh packer/files/trip-load-config packer/files/trip-watchdog
+        run: shellcheck packer/provision.sh packer/files/trip-load-config packer/files/trip-watchdog .github/scripts/*.sh
 
   # Puts the new code in operation, after all the checks pass for a push to
   # the main branch. See deploy.yaml and infra/runbooks/04-deploy-and-roll-back.md.
@@ -107,5 +107,6 @@ jobs:
     permissions:
       id-token: write # deploy.yaml takes an AWS role
       contents: read
+      checks: read
     uses: ./.github/workflows/deploy.yaml
 

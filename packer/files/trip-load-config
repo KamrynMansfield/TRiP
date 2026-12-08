@@ -46,7 +46,7 @@ mv /run/trip/cloudflared.env.new /run/trip/cloudflared.env
 {
   echo "AWS_DEFAULT_REGION=$REGION"
   echo "TRIP_INSTANCE_ID=$(imds meta-data/instance-id)"
-  echo "TRIP_ASG_NAME=$(imds meta-data/tags/instance/aws:autoscaling:groupName)"
+  echo "TRIP_ASG_NAME=$(imds meta-data/tags/instance/TripAsgName)"
 } > /run/trip/instance.env
 chmod 0600 /run/trip/*.env
 echo "Configuration loaded from $PARAM_PATH"

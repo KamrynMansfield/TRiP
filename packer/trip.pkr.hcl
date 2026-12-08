@@ -84,6 +84,8 @@ source "amazon-ebs" "trip" {
   # Systems Manager, as an operator does.
   communicator         = "ssh"
   ssh_username         = "ubuntu"
+  # Remove the temporary key of Packer from the image.
+  ssh_clear_authorized_keys = true
   ssh_interface        = "session_manager"
   iam_instance_profile = var.instance_profile
 

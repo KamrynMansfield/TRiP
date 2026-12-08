@@ -36,15 +36,35 @@ resource "aws_ssm_parameter" "tunnel_token" {
 }
 
 # The ID of the image that the instance starts from. The deploy workflow
-# writes a new ID after each image build. "unset" is the value before the
-# first build.
+# writes a new ID after each image build.
+#
+# AWS examines the launch template when the Auto Scaling group is made, so
+# the parameter must hold the ID of a real image from the start. The first
+# value is the plain Ubuntu image that the app image is built from. No
+# instance starts from it: the group is empty until deploy_instance is true,
+# which you set after the first image build.
+data "aws_ami" "ubuntu" {
+  owners      = ["099720109477"] # Canonical
+  most_recent = true
+
+  filter {
+    name   = "name"
+    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-resolute-26.04-arm64-server-*"]
+  }
+  filter {
+    name   = "architecture"
+    values = ["arm64"]
+  }
+}
+
 resource "aws_ssm_parameter" "ami_id" {
   name        = "${var.parameter_path}/ami-id"
   description = "The AMI of production. The deploy workflow changes it."
   type        = "String"
-  value       = "unset"
+  data_type   = "aws:ec2:image"
+  value       = data.aws_ami.ubuntu.id
 
   lifecycle {
-    ignore_changes = [value, data_type]
+    ignore_changes = [value]
   }
 }

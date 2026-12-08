@@ -33,7 +33,7 @@ Do this when a new Ubuntu LTS release is one year old, or before the release in 
 3. Replace the instance:
 
    ```sh
-   aws autoscaling start-instance-refresh --auto-scaling-group-name trip-prod
+   aws autoscaling start-instance-refresh --auto-scaling-group-name trip-prod --preferences MinHealthyPercentage=0
    ```
 
 4. If the new type has more or less memory, change `MemoryHigh` and `MemoryMax` in `packer/files/trip.service` (approximately 80% of the memory), and `TRIP_WORKERS` if you want more workers. Then deploy.

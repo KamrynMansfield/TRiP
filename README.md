@@ -321,8 +321,8 @@ workflow file.
 
 GitHub can start a scheduled run late. This monitor is a second check
 from outside AWS. The primary alerts are the CloudWatch alarms, which
-page the operator through PagerDuty in 5 minutes. See
-`infra/runbooks/README.md`.
+page the operator through PagerDuty when the app is down for 10 minutes.
+See `infra/runbooks/README.md`.
 
 ### Server Log
 

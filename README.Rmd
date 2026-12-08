@@ -276,7 +276,7 @@ If a job fails, GitHub sends an email to the person who last changed the workflo
 - If `dependencies` fails, one of the outside servers has a problem. The Census step or the gas prices can fail until that server is in operation again.
 
 GitHub can start a scheduled run late. This monitor is a second check from outside AWS.
-The primary alerts are the CloudWatch alarms, which page the operator through PagerDuty in 5 minutes. See `infra/runbooks/README.md`.
+The primary alerts are the CloudWatch alarms, which page the operator through PagerDuty when the app is down for 10 minutes. See `infra/runbooks/README.md`.
 
 ### Server Log
 

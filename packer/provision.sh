@@ -50,8 +50,9 @@ apt-get update
 apt-get install -y cloudflared
 
 echo "== 4. R ${R_VERSION}"
-curl -fsSL --proto '=https' --tlsv1.2 "https://rig.r-pkg.org/deb/rig.gpg" -o /etc/apt/trusted.gpg.d/rig.gpg
-echo "deb https://rig.r-pkg.org/deb rig main" > /etc/apt/sources.list.d/rig.list
+# The key is valid for this package source only.
+curl -fsSL --proto '=https' --tlsv1.2 "https://rig.r-pkg.org/deb/rig.gpg" -o /usr/share/keyrings/rig.gpg
+echo "deb [signed-by=/usr/share/keyrings/rig.gpg] https://rig.r-pkg.org/deb rig main" > /etc/apt/sources.list.d/rig.list
 apt-get update
 apt-get install -y r-rig
 rig add "$R_VERSION"

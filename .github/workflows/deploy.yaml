@@ -10,7 +10,9 @@
 #
 # Steps: Packer builds an image (AMI) -> the image ID goes into Parameter
 # Store -> the Auto Scaling group replaces the instance. The app is out of
-# operation for approximately 3 minutes during the replacement.
+# operation for approximately 3 minutes during the replacement. If the new
+# instance does not report a healthy app, the workflow puts the image before
+# it back in operation and fails.
 #
 # The workflow has no AWS key. It takes an AWS role through OIDC
 # (infra/github.tf). It needs these repository variables, which are outputs
@@ -53,8 +55,25 @@ jobs:
     permissions:
       id-token: write # to take the AWS role
       contents: read
+      checks: read # the Sunday run reads the results of the tests
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      # A push to main gets here only after the tests pass (test.yaml). The
+      # Sunday run starts with no tests, so it makes sure that the tests of
+      # the newest commit passed. It does not deploy code that failed.
+      - name: Make sure that the tests of this commit passed
+        if: ${{ github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          passed="$(gh api "repos/$REPO/commits/$GITHUB_SHA/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.name == "test" or .name == "docker" or .name == "infra") | select(.conclusion == "success") | .name] | unique | length')"
+          if [ "$passed" != "3" ]; then
+            echo "The checks test, docker and infra did not all pass for $GITHUB_SHA. No deploy."
+            exit 1
+          fi
 
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
@@ -85,6 +104,7 @@ jobs:
       - name: Build the image
         if: ${{ inputs.ami_id == '' }}
         env:
+          PACKER_GITHUB_API_TOKEN: ${{ github.token }} # "packer init" downloads a plugin from GitHub
           SUBNET_ID: ${{ vars.TRIP_BUILD_SUBNET_ID }}
           SECURITY_GROUP_ID: ${{ vars.TRIP_BUILD_SECURITY_GROUP_ID }}
         run: |
@@ -109,8 +129,17 @@ jobs:
       - name: Make the image the image of production
         run: |
           previous="$(aws ssm get-parameter --name "$AMI_PARAMETER" --query Parameter.Value --output text)"
+          echo "PREVIOUS_AMI=$previous" >> "$GITHUB_ENV"
           aws ssm put-parameter --name "$AMI_PARAMETER" --type String --data-type "aws:ec2:image" \
             --value "$AMI_ID" --overwrite
+          # AWS examines the image ID after it accepts the command. Wait until
+          # the parameter gives the new ID.
+          for _ in $(seq 1 30); do
+            current="$(aws ssm get-parameter --name "$AMI_PARAMETER" --query Parameter.Value --output text)"
+            [ "$current" = "$AMI_ID" ] && break
+            sleep 5
+          done
+          [ "$current" = "$AMI_ID" ] || { echo "The parameter did not change to $AMI_ID"; exit 1; }
           {
             echo "Production image: $AMI_ID"
             echo "Previous image: $previous (use this ID to roll back)"
@@ -125,43 +154,46 @@ jobs:
             echo "SKIP_HEALTH=1" >> "$GITHUB_ENV"
             exit 0
           fi
-          refresh="$(aws autoscaling start-instance-refresh --auto-scaling-group-name "$NAME" \
-            --query InstanceRefreshId --output text)"
-          for _ in $(seq 1 80); do
-            status="$(aws autoscaling describe-instance-refreshes --auto-scaling-group-name "$NAME" \
-              --instance-refresh-ids "$refresh" --query 'InstanceRefreshes[0].Status' --output text)"
-            echo "Instance refresh: $status"
-            case "$status" in
-              Successful) exit 0 ;;
-              Failed|Cancelled|RollbackFailed|RollbackSuccessful) exit 1 ;;
-            esac
-            sleep 15
-          done
-          echo "The instance refresh did not finish in 20 minutes."; exit 1
+          echo "REPLACED=1" >> "$GITHUB_ENV"
+          bash .github/scripts/replace-instance.sh "$AMI_ID"
 
       - name: Make sure that the new instance reports a healthy app
         if: ${{ env.SKIP_HEALTH != '1' }}
+        run: bash .github/scripts/wait-for-healthy-app.sh
+
+      # The new image does not work in production. Put the image before it
+      # back in operation, and keep the run red.
+      - name: Go back to the previous image, because the deploy failed
+        if: ${{ failure() && env.REPLACED == '1' && env.PREVIOUS_AMI != '' && env.PREVIOUS_AMI != env.AMI_ID }}
         run: |
+          echo "The deploy of $AMI_ID failed. Going back to $PREVIOUS_AMI." | tee -a "$GITHUB_STEP_SUMMARY"
+          aws ssm put-parameter --name "$AMI_PARAMETER" --type String --data-type "aws:ec2:image" \
+            --value "$PREVIOUS_AMI" --overwrite
+          for _ in $(seq 1 30); do
+            [ "$(aws ssm get-parameter --name "$AMI_PARAMETER" --query Parameter.Value --output text)" = "$PREVIOUS_AMI" ] && break
+            sleep 5
+          done
+          # stop a replacement that is in progress
+          aws autoscaling cancel-instance-refresh --auto-scaling-group-name "$NAME" 2>/dev/null || true
           for _ in $(seq 1 40); do
-            healthy="$(aws cloudwatch get-metric-statistics --namespace TRiP --metric-name AppHealthy \
-              --dimensions "Name=AutoScalingGroupName,Value=$NAME" \
-              --start-time "$(date -u -d '-3 minutes' +%FT%TZ)" --end-time "$(date -u +%FT%TZ)" \
-              --period 60 --statistics Minimum \
-              --query 'sort_by(Datapoints,&Timestamp)[-1].Minimum' --output text)"
-            echo "AppHealthy: $healthy"
-            if [ "$healthy" = "1.0" ]; then exit 0; fi
+            aws autoscaling describe-instance-refreshes --auto-scaling-group-name "$NAME" --max-records 1 \
+              --query 'InstanceRefreshes[0].Status' --output text | grep -Eqx 'Pending|InProgress|Cancelling' || break
             sleep 15
           done
-          echo "The app did not report healthy in 10 minutes. See infra/runbooks/04-deploy-and-roll-back.md."
-          exit 1
+          bash .github/scripts/replace-instance.sh "$PREVIOUS_AMI"
+          bash .github/scripts/wait-for-healthy-app.sh
+          echo "Production runs the previous image again: $PREVIOUS_AMI" >> "$GITHUB_STEP_SUMMARY"
 
+      # Keeps the newest images. It does not remove the image in operation or
+      # the image before it.
       - name: Remove old images
         if: ${{ inputs.ami_id == '' }}
         run: |
           aws ec2 describe-images --owners self --filters "Name=tag:Project,Values=$NAME" \
             --query 'reverse(sort_by(Images,&CreationDate))[].[ImageId,BlockDeviceMappings[0].Ebs.SnapshotId]' \
             --output text | tail -n "+$((KEEP_IMAGES + 1))" | while read -r image snapshot; do
+              if [ "$image" = "$AMI_ID" ] || [ "$image" = "$PREVIOUS_AMI" ]; then continue; fi
               echo "Removing $image"
               aws ec2 deregister-image --image-id "$image"
-              [ "$snapshot" != "None" ] && aws ec2 delete-snapshot --snapshot-id "$snapshot"
+              if [ "$snapshot" != "None" ]; then aws ec2 delete-snapshot --snapshot-id "$snapshot"; fi
             done

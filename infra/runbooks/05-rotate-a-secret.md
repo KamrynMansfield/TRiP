@@ -44,15 +44,21 @@ If a key was in a log, a screen recording or a commit:
 
 ## Replace the Tunnel Token
 
-Use this if the token was exposed.
+Use this if the token was exposed. The procedure makes a new tunnel. The app is out of operation for approximately 10 minutes.
 
-```sh
-cd infra
-tofu apply -replace=cloudflare_zero_trust_tunnel_cloudflared.trip
-aws autoscaling start-instance-refresh --auto-scaling-group-name trip-prod
-```
+Cloudflare does not delete a tunnel that is connected, so the instance must stop first.
 
-This makes a new tunnel. The app is out of operation until the new instance is in operation (approximately 5 minutes).
+1. In `infra/terraform.tfvars`, set `deploy_instance = false`. Run `tofu apply` in `infra/`. Wait until the instance is gone (approximately 2 minutes).
+2. Make the new tunnel:
+
+   ```sh
+   tofu apply -replace=cloudflare_zero_trust_tunnel_cloudflared.trip
+   ```
+
+   If Cloudflare still refuses, wait 2 minutes and run the command again.
+
+3. Set `deploy_instance = true`. Run `tofu apply`.
+4. Wait 5 minutes. Open the app.
 
 ## The Cloudflare and PagerDuty API Tokens
 

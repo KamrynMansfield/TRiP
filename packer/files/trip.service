@@ -25,11 +25,15 @@ ExecStart=/usr/local/bin/Rscript -e "shiny::runApp(TRiP::run_app(), host = '127.
 Restart=always
 RestartSec=5
 
-# A limit for the app and its workers together. At the limit, Linux stops a
-# process of the app (usually a worker, which the app then replaces) and the
-# rest of the instance continues: the agents for access, logs and the tunnel.
-MemoryHigh=3000M
-MemoryMax=3300M
+# A limit for the app and its workers together, which leaves approximately
+# 1 GB for the operating system and the agents for access, logs and the
+# tunnel. At the limit, Linux stops the process of the app that uses the most
+# memory. OOMPolicy=continue lets the other processes continue: if a worker
+# was stopped, the app replaces it. If the server process was stopped,
+# Restart=always starts the app again.
+MemoryHigh=2700M
+MemoryMax=2900M
+OOMPolicy=continue
 TasksMax=512
 
 StandardOutput=append:/var/log/trip/app.log
@@ -59,6 +63,9 @@ AmbientCapabilities=
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 SystemCallArchitectures=native
 ReadWritePaths=/var/log/trip
+# The app has no access to the instance metadata service, which gives out
+# the credentials of the instance role.
+IPAddressDeny=169.254.169.254
 UMask=0027
 
 [Install]

@@ -14,8 +14,11 @@ ExecStart=/usr/local/sbin/trip-load-config
 RuntimeDirectory=trip
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
-# The network is sometimes not ready at the first try.
+# The network is sometimes not ready at the first try. RestartMode=direct
+# keeps the services that wait for this one in the queue during the new try.
+# Without it they stop with "Dependency failed" and do not start.
 Restart=on-failure
+RestartMode=direct
 RestartSec=10
 
 [Install]

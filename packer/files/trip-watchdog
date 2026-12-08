@@ -7,8 +7,11 @@
 #      TunnelReady (1 or 0). An alarm pages the operator when a metric is 0
 #      or stops (infra/monitoring.tf).
 #   3. It repairs: after 3 minutes of failure it starts the service again.
-#      After 10 minutes it tells the Auto Scaling group that this instance
-#      is unhealthy, and the group replaces the instance.
+#      If the app does not recover in 10 minutes, it tells the Auto Scaling
+#      group that this instance is unhealthy, and the group replaces the
+#      instance. A tunnel that does not connect does not cause a new
+#      instance: the usual cause is on the side of Cloudflare, and a new
+#      instance would not help.
 set -uo pipefail
 # shellcheck disable=SC1091
 . /run/trip/instance.env
@@ -41,12 +44,13 @@ if [ "$app_failures" = "3" ] || [ "$app_failures" = "6" ]; then
   echo "watchdog: the app did not answer /healthz $app_failures times. Restarting trip.service."
   systemctl restart trip.service
 fi
-if [ "$tunnel_failures" = "3" ] || [ "$tunnel_failures" = "6" ]; then
+# the tunnel: at 3 minutes, and then each 10 minutes
+if [ "$tunnel_failures" = "3" ] || { [ "$tunnel_failures" -gt 3 ] && [ $((tunnel_failures % 10)) = 3 ]; }; then
   echo "watchdog: the tunnel was not connected $tunnel_failures times. Restarting cloudflared.service."
   systemctl restart cloudflared.service
 fi
-if [ "$app_failures" -ge 10 ] || [ "$tunnel_failures" -ge 10 ]; then
-  echo "watchdog: no recovery after 10 minutes. Asking the Auto Scaling group for a new instance."
+if [ "$app_failures" -ge 10 ]; then
+  echo "watchdog: the app did not recover in 10 minutes. Asking the Auto Scaling group for a new instance."
   aws autoscaling set-instance-health --instance-id "$TRIP_INSTANCE_ID" \
     --health-status Unhealthy --no-should-respect-grace-period
 fi

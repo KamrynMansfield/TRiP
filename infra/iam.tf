@@ -1,6 +1,8 @@
 # The permissions of the instance. It can do only what it needs:
 #   - be managed through Systems Manager (your shell, with no SSH)
-#   - read its own parameters
+#   - read parameters. The AWS policy for Systems Manager lets an instance
+#     read all the parameters of the account, not only its own. This account
+#     is for TRiP production only, so there are no others.
 #   - send its logs and metrics
 #   - tell its Auto Scaling group that it is unhealthy
 
@@ -85,10 +87,29 @@ resource "aws_iam_instance_profile" "instance" {
 }
 
 # The instance that Packer starts to build an image. It needs only Systems
-# Manager, which Packer connects through. It cannot read the secrets.
+# Manager, which Packer connects through.
+#
+# The AWS policy for Systems Manager (AmazonSSMManagedInstanceCore) also
+# lets an instance read all parameters. The build instance runs programs
+# that it downloads, so it gets an explicit "Deny" for the secrets.
 resource "aws_iam_role" "image_build" {
   name               = "${var.name}-image-build"
   assume_role_policy = data.aws_iam_policy_document.ec2_assume.json
+}
+
+data "aws_iam_policy_document" "image_build_no_secrets" {
+  statement {
+    sid       = "NoSecrets"
+    effect    = "Deny"
+    actions   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath", "ssm:GetParameterHistory"]
+    resources = [local.parameter_arn, "${local.parameter_arn}/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "image_build_no_secrets" {
+  name   = "no-secrets"
+  role   = aws_iam_role.image_build.id
+  policy = data.aws_iam_policy_document.image_build_no_secrets.json
 }
 
 resource "aws_iam_role_policy_attachment" "image_build_ssm" {
