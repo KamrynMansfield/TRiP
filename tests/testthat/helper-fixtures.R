@@ -58,3 +58,54 @@ local_offline_app_startup <- function(env = parent.frame()) {
     .env = env
   )
 }
+
+# Writes the ridership fixture to a CSV file, as an agency uploads it on tab 2.
+# The file is removed when the calling test finishes.
+write_ridership_csv <- function(..., env = parent.frame()) {
+  path <- withr::local_tempfile(fileext = ".csv", .local_envir = env)
+  utils::write.csv(make_ridership_fixture(...), path, row.names = FALSE)
+  path
+}
+
+# The value Shiny gives the server for a fileInput().
+upload_value <- function(path) {
+  data.frame(name = basename(path), size = file.size(path), type = "", datapath = path)
+}
+
+# Records each dialog the server shows, as HTML text, in place of sending it
+# to a browser. Returns an environment; read the dialogs from `$shown`.
+local_capture_modals <- function(env = parent.frame()) {
+  captured <- new.env()
+  captured$shown <- character(0)
+  testthat::local_mocked_bindings(
+    showModal = function(ui, ...) {
+      captured$shown <- c(captured$shown, as.character(ui))
+      invisible(NULL)
+    },
+    .env = env
+  )
+  captured
+}
+
+# One square tract around a short route in Nashville, TN.
+tract_fixture <- function() {
+  square <- sf::st_polygon(list(rbind(
+    c(-86.80, 36.15), c(-86.76, 36.15), c(-86.76, 36.18), c(-86.80, 36.18), c(-86.80, 36.15)
+  )))
+  sf::st_sf(GEOID = "47037000100", year = 2023, geometry = sf::st_sfc(square, crs = 4326))
+}
+
+route_fixture <- function() {
+  line <- sf::st_linestring(rbind(c(-86.79, 36.16), c(-86.77, 36.17)))
+  sf::st_sf(route_id = "1", geometry = sf::st_sfc(line, crs = 4326))
+}
+
+# The tract fixture in the shape tigris::tracts() returns it, for one year.
+route_fixture_tracts <- function(year) {
+  tracts <- tract_fixture()
+  tracts$year <- NULL
+  tracts
+}
+
+# The counties that the route fixture crosses (Davidson County, TN).
+county_fixture <- data.frame(STATEFP = "47", COUNTYFP = c("037", "187"))

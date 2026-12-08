@@ -92,8 +92,6 @@ test_that("a user key that fails validation is rejected", {
 
 # --- pull_acs_data() ----------------------------------------------------------
 
-county_fixture <- data.frame(STATEFP = "47", COUNTYFP = c("037", "187"))
-
 test_that("pull_acs_data() passes the key to get_acs() for every year", {
   calls <- list()
   local_mocked_bindings(get_acs = function(...) {
@@ -131,7 +129,7 @@ test_that("pull_acs_data() records years that fail to download", {
 
   expect_message(
     result <- pull_acs_data(county_fixture, years = 2022:2023, key = "k"),
-    "get_acs\\(\\) failed for 2023: API error"
+    "ERROR step=acs .*year=2023: API error"
   )
 
   expect_identical(result$errors, 2023L)
