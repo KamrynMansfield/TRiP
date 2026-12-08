@@ -53,7 +53,7 @@
 #' @importFrom sf st_make_valid st_read st_simplify st_transform
 #' @importFrom units set_units
 #' @importFrom tigris tracts
-#' @importFrom tidycensus census_api_key get_acs
+#' @importFrom tidycensus get_acs
 #' @importFrom tidytransit read_gtfs shapes_as_sf
 #'
 #' Modeling

@@ -67,16 +67,16 @@ check_coefficients <- function(model, extra_vars){
   # I can add more to this list as time goes on
   # Each row is: variable, the sign theory expects, how loudly to complain,
   # and the message shown to the user. Variables absent from this table are
-  # never flagged. Note brtTRUE appears twice (once per sign) so that BRT always
-  # draws a warning about its thin sample regardless of which way it points.
+  # never flagged. BRT's expected sign is "any" so it always draws a warning
+  # about its thin sample regardless of which way it points. (Each variable
+  # must appear only once, or the join below duplicates its coefficient row.)
   sign_df <- matrix(c("log_vrm", "positive", "error", "The VRM coefficient must be positive. Please select the common coefficient value.",
                       "log_gas_price", "positive", "warning", "Positive sign expected, use best judgement",
                       "log_perc_hshlds_noveh", "positive", "warning", "Positive sign expected, use best judgement",
                       "log_workers_16_over", "positive","warning","Positive sign expected, use best judgement",
                       "log_perc_car", "positive", "warning", "Positive sign expected, use best judgement",
                       "log_perc_wfh", "positive", "warning", "Positive sign expected, use best judgement",
-                      "brt",  "positive", "warning", "Because so few routes are BRT, this may not be as statistically significant as the p-value lets on. Use best judgement",
-                      "brt",  "negative", "warning", "Because so few routes are BRT, this may not be as statistically significant as the p-value lets on. Use best judgement",
+                      "brt",  "any", "warning", "Because so few routes are BRT, this may not be as statistically significant as the p-value lets on. Use best judgement",
                       "log_fare", "negative", "warning", "Negative sign expected, use best judgement"),
                     byrow = T, ncol = 4) |>
     as.data.frame()
@@ -96,6 +96,7 @@ check_coefficients <- function(model, extra_vars){
     mutate(actual_sign = ifelse(coef >= 0, "positive","negative")) |>
     mutate(sign_check = case_when(
       is.na(expected_sign) ~ "sign_ok",           # no expectation on file
+      expected_sign == "any" ~ label,             # flagged whichever way it points
       expected_sign == actual_sign ~ "sign_ok",   # matches expectation
       TRUE ~ label                                # mismatch: "error" or "warning"
     )) |>
@@ -105,9 +106,9 @@ check_coefficients <- function(model, extra_vars){
   # swap raw coefficient names for the display labels defined above
   coef_df$variable_name <- names(potential_coeff)[match(coef_df$variable,potential_coeff)]
 
-  # if every row is "sign_ok" there is only one distinct (empty) message, so the
-  # Message column is dropped to keep the table narrow
-  if(length(unique(coef_df$new_message)) == 1){
+  # if every row is "sign_ok" there are no messages to show, so the Message
+  # column is dropped to keep the table narrow
+  if(all(coef_df$sign_check == "sign_ok")){
     coef_df <- coef_df |>
       select("Variable" = variable_name, "Coef" = coef, sign_check)
   } else{

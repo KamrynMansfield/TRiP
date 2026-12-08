@@ -9,8 +9,8 @@
 #' call is made per year so that each year can be matched to the tract vintage
 #' of the same year.
 #'
-#' Requires a Census API key to be registered (the app collects one on tab 3 and
-#' installs it with `tidycensus::census_api_key()` before calling this).
+#' Requires a Census API key: either pass one as `key`, or leave `key` as
+#' `NULL` to use the `CENSUS_API_KEY` environment variable (tidycensus default).
 #'
 #' The variables pulled come from five tables:
 #' \describe{
@@ -23,6 +23,8 @@
 #'
 #' @param county_sf the county sf object that was output by `find_overlapping_counties()`
 #' @param years the years that you want the tables for. Defaults to 2024.
+#' @param key Census API key passed to [tidycensus::get_acs()]. `NULL` (the
+#'   default) uses the `CENSUS_API_KEY` environment variable.
 #'
 #' @returns A named list with one element per year holding a long-format
 #'   `tidycensus` data frame (with geometry), plus a final `errors` element
@@ -34,7 +36,7 @@
 #' \dontrun{
 #' acs_data_list <- pull_acs_data(county_sf, 2020:2024)
 #' }
-pull_acs_data <- function(county_sf, years = 2024){
+pull_acs_data <- function(county_sf, years = 2024, key = NULL){
   # every state and county the routes touch
   states <- unique(county_sf$STATEFP)
   counties <- unique(county_sf$COUNTYFP)
@@ -62,10 +64,13 @@ pull_acs_data <- function(county_sf, years = 2024){
         survey = acs_estimate,
         state = states,
         county = counties,
-        geometry = TRUE
+        geometry = TRUE,
+        key = key
       )
 
     }, error = function(e) {
+      # log the cause (e.g. a rejected API key) so it shows in the server logs
+      message("get_acs() failed for ", year, ": ", conditionMessage(e))
       return(NULL)
     })
 

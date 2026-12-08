@@ -4,12 +4,15 @@
 \alias{pull_acs_data}
 \title{Use the county data frame to get needed acs tables}
 \usage{
-pull_acs_data(county_sf, years = 2024)
+pull_acs_data(county_sf, years = 2024, key = NULL)
 }
 \arguments{
 \item{county_sf}{the county sf object that was output by \code{find_overlapping_counties()}}
 
 \item{years}{the years that you want the tables for. Defaults to 2024.}
+
+\item{key}{Census API key passed to \code{\link[tidycensus:get_acs]{tidycensus::get_acs()}}. \code{NULL} (the
+default) uses the \code{CENSUS_API_KEY} environment variable.}
 }
 \value{
 A named list with one element per year holding a long-format
@@ -24,8 +27,8 @@ call is made per year so that each year can be matched to the tract vintage
 of the same year.
 }
 \details{
-Requires a Census API key to be registered (the app collects one on tab 3 and
-installs it with \code{tidycensus::census_api_key()} before calling this).
+Requires a Census API key: either pass one as \code{key}, or leave \code{key} as
+\code{NULL} to use the \code{CENSUS_API_KEY} environment variable (tidycensus default).
 
 The variables pulled come from five tables:
 \describe{
