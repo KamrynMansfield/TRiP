@@ -1,4 +1,7 @@
 # Runs the testthat suite on every push to main and every pull request.
+# The suite includes the browser tests (tests/testthat/test-e2e.R), which run
+# the complete workflow in headless Chrome with shinytest2. Chrome is already
+# installed on the GitHub runner.
 # Workflow derived from https://github.com/r-lib/actions/tree/v2/examples
 on:
   push:
@@ -13,10 +16,12 @@ permissions: read-all
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       # Tests mock all network calls; make sure no real key leaks in.
       CENSUS_API_KEY: ""
+      EIA_API_KEY: ""
     steps:
       - uses: actions/checkout@v6
 
@@ -26,7 +31,7 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::testthat, any::withr, any::pkgload
+          extra-packages: any::testthat, any::withr, any::pkgload, any::shinytest2
 
       - name: Run tests
         run: testthat::test_local(reporter = "check", stop_on_failure = TRUE)

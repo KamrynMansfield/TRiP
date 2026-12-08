@@ -55,6 +55,7 @@ Suggests:
     lwgeom,
     later,
     pkgload,
+    shinytest2,
     testthat (>= 3.3.2),
     withr
 Config/testthat/edition: 3
