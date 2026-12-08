@@ -24,7 +24,7 @@ skip_if_no_browser <- function() {
 # The function must be complete in itself: shinytest2 sends it to the new
 # process, and it sends the fakes on to the worker processes.
 e2e_app <- function(census_delay = 0) {
-  function() {
+  app <- function() {
     library(TRiP)
 
     install_fakes <- function(census_delay) {
@@ -113,6 +113,14 @@ e2e_app <- function(census_delay = 0) {
 
     run_app()
   }
+
+  # shinytest2 sends the function to the new process together with its
+  # environment. The environment of a function made here has the TRiP
+  # namespace above it, and the new process would then load an installed copy
+  # of TRiP (possibly an old one) in place of the source. So the function gets
+  # an environment that holds only `census_delay`.
+  environment(app) <- list2env(list(census_delay = census_delay), parent = globalenv())
+  app
 }
 
 # Waits until `condition()` is TRUE. Fails the test if that does not occur in

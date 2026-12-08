@@ -23,8 +23,12 @@ COPY docker/install-deps.R docker/install-deps.R
 RUN Rscript docker/install-deps.R \
     && rm -rf /var/lib/apt/lists/* /tmp/*
 
-# Install the app itself as an R package.
-COPY . .
+# Install the app itself as an R package. Only the files that the package
+# needs are copied, so a local file (for example .Renviron) cannot get into
+# the image, even if .dockerignore does not list it.
+COPY NAMESPACE LICENSE LICENSE.md ./
+COPY R R
+COPY inst inst
 RUN R CMD INSTALL --no-docs --no-multiarch . \
     && rm -rf /build
 

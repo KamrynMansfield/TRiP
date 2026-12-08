@@ -33,6 +33,12 @@ test_that("the Docker image cannot contain the local API keys", {
   skip_if_no_repo_file(".dockerignore")
 
   expect_true(".Renviron" %in% readLines(repo_file(".dockerignore")))
+
+  # the Dockerfile copies named files only, never the complete directory
+  skip_if_no_repo_file("Dockerfile")
+  copies <- grep("^COPY ", readLines(repo_file("Dockerfile")), value = TRUE)
+  expect_false(any(grepl("^COPY +(--[^ ]+ +)*\\.[ /]", copies)))
+  expect_false(any(grepl("Renviron", copies)))
 })
 
 test_that("the Dockerfile listens on the port that Render gives and does not run as root", {
