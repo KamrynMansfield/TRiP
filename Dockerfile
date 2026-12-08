@@ -1,5 +1,9 @@
-# The production image for the TRiP app. Render builds and runs this file
-# (see render.yaml). To build and run it on your computer:
+# A container image of the TRiP app. CI builds it to make sure that the app
+# starts in a clean system, and you can use it on your computer. Production
+# does not use it: production runs from a machine image (see packer/), which
+# installs the same R version and the same packages.
+#
+# To build and run it on your computer:
 #
 #   docker build -t trip .
 #   docker run --rm -p 10000:10000 --env-file .Renviron trip
@@ -41,7 +45,7 @@ WORKDIR /home/trip
 
 # TRIP_CACHE_DIR: where the app keeps public Census data between runs.
 # TRIP_WORKERS:   the number of worker processes for the slow steps.
-# PORT:           Render sets this. 10000 is the default on Render.
+# PORT:           the port that the app listens on.
 ENV TRIP_CACHE_DIR=/var/cache/trip \
     TRIP_WORKERS=2 \
     PORT=10000

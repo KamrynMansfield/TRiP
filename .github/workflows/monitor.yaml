@@ -4,7 +4,7 @@
 #
 # Two jobs:
 #   uptime        Calls /healthz on the production app. It needs the repository
-#                 variable PRODUCTION_URL (for example https://trip.onrender.com).
+#                 variable PRODUCTION_URL (for example https://trip.example.org).
 #                 The job is skipped until the variable is set.
 #   dependencies  Calls the servers that the app gets data from: the Census
 #                 API, the TIGER download server and the EIA API. If the app
@@ -13,7 +13,8 @@
 #
 # GitHub can start a scheduled run late, and it stops the schedule of a
 # repository that has no activity for 60 days. For an alert in less than a few
-# minutes, add an external uptime monitor on /healthz. See the README.
+# minutes, production has CloudWatch alarms that go to PagerDuty. This workflow
+# is a second check from outside AWS. See infra/runbooks/README.md.
 on:
   schedule:
     - cron: "7,37 * * * *"

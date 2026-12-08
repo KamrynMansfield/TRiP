@@ -14,7 +14,8 @@
 ^Dockerfile$
 ^\.dockerignore$
 ^docker$
-^render\.yaml$
+^infra$
+^packer$
 ^app\.R$
 ^\.Renviron\.example$
 ^README\.html$

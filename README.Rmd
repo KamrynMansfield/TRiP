@@ -119,7 +119,7 @@ The app reads its settings from environment variables.
 | `TRIP_CACHE_DIR` | No | The R user cache. `/var/cache/trip` in the image. | The directory for cached Census data. |
 | `TRIP_CACHE_MAX_MB` | No | `1024` | The maximum size of the Census cache, in MB. |
 | `TRIP_MAX_UPLOAD_MB` | No | `100` | The maximum size of one uploaded file, in MB. |
-| `PORT` | No | `10000` | The port that the app listens on in the image. Render sets it. |
+| `PORT` | No | `10000` | The port that the app listens on in the Docker image. |
 
 ### If There Is No Census Key on the Server
 
@@ -137,40 +137,50 @@ If the server key is incorrect, the Census step fails and the error dialog tells
 
 If `EIA_API_KEY` is not set, the app does not get gas prices, and the model does not use gas price.
 
-## Deploy to Render
+## Deploy to AWS
 
-Production runs on [Render](https://render.com) from the `main` branch of `OneBusAway/TRiP`.
-Two files in the repository control the deployment:
+Production runs on one AWS EC2 instance (`t4g.medium`, in `us-west-2`) behind Cloudflare.
 
-- `Dockerfile` builds the image. It sets the R version and installs the R packages.
-- `render.yaml` is the Render Blueprint. It sets the plan, the health check and the environment variables.
+```
+visitor -> Cloudflare (DNS, TLS, WAF) == tunnel ==> EC2 instance
+                                                      cloudflared   outbound connection to Cloudflare
+                                                      trip.service  the app, on 127.0.0.1:10000
+```
 
-### Create the Service
+- The instance has no open inbound port and no SSH. Visitors come through a Cloudflare Tunnel.
+- The instance starts from a machine image that has R, the R packages and the app in it.
+- An Auto Scaling group of one instance starts a new instance if the instance fails.
+- The API keys are in AWS Systems Manager Parameter Store. They are not in the repository and they are not in the image.
+- Alarms go to PagerDuty.
 
-Do this procedure one time.
+These directories control the deployment:
 
-1. In the Render Dashboard, select **New**, then **Blueprint**.
-2. Connect the `OneBusAway/TRiP` repository. Render reads `render.yaml`.
-3. Enter the values of `CENSUS_API_KEY` and `EIA_API_KEY`. `CARTO_API_KEY` is optional.
-4. Apply the Blueprint. Render builds the image and starts the app.
-5. Open the URL of the service and do the complete workflow one time:
-   screening, ridership upload, GTFS upload, Census data, model, forecast, plots, CSV export and Excel export.
-6. In the GitHub repository, set the variable `PRODUCTION_URL` to the URL of the service.
-   Set the secret `EIA_API_KEY` too. The monitor workflow uses the two values.
+| Directory | Contents |
+|----|----|
+| `infra/` | The OpenTofu configuration for AWS, Cloudflare and PagerDuty. |
+| `packer/` | The machine image: the Packer template, the install script and the systemd services. |
+| `infra/runbooks/` | The procedures for operators. Start with `infra/runbooks/README.md`. |
+| `.github/workflows/deploy.yaml` | Builds the image and replaces the instance. |
 
-The API keys are secrets in Render. They are not in the repository and they are not in the image.
+### Create Production
+
+Do the procedure in `infra/runbooks/00-first-time-setup.md` one time.
 
 ### Deploy a Change
 
 Merge the change into `main`.
-Render deploys the commit after its GitHub Actions checks pass.
-Render sends traffic to the new version only after `/healthz` answers.
+After the tests pass, the `deploy.yaml` workflow builds a new image and replaces the instance.
+The app is out of operation for approximately 3 minutes, and the sessions that are open end.
+
+The same workflow runs each Sunday, to get the security updates of the week into the image.
+
+To roll back, see `infra/runbooks/04-deploy-and-roll-back.md`.
 
 ### Change the R Version or the Packages
 
-- To change the R version, change the `FROM` line in `Dockerfile`.
+- To change the R version, change `r_version` in `packer/trip.pkr.hcl` and the `FROM` line in `Dockerfile`. See `infra/runbooks/08-upgrade-r-or-os.md`.
 - To add or remove a package, change `Imports` in `DESCRIPTION`. The image installs the packages in that list.
-- The repository has no `manifest.json` file. Posit Connect Cloud used that file, and it had to be made again with `rsconnect::writeManifest()` after each change. The `Dockerfile` replaces it.
+- The `Dockerfile` is not used in production. CI uses it to make sure that the app starts in a clean system, and you can use it on your computer.
 
 ### Processes
 
@@ -185,13 +195,13 @@ If more users start slow steps than there are workers, the steps wait in a queue
 - Each slow step has a time limit (`TRIP_TASK_TIMEOUT_SEC`). The time that a step waits in the queue is not part of the limit.
 - If a worker process dies (for example, because the instance has no memory left), the step that it was doing fails. The app starts a new worker for the next step and writes a `[TRiP] ERROR step=workers` line to the log.
 
-Keep `numInstances` at `1` in `render.yaml`.
-A user's session must stay on one instance, and Render does not send all the requests of a session to the same instance.
-To serve more users, select a larger plan and increase `TRIP_WORKERS`.
+Run only one instance.
+All the requests of a user's session must go to the same instance.
+To serve more users, select a larger instance type and increase `TRIP_WORKERS` (see `infra/runbooks/08-upgrade-r-or-os.md`).
 
 ### Instance Size
 
-The plan in `render.yaml` is `2c-4g`: 2 CPU and 4 GB of memory.
+The instance type is `t4g.medium`: 2 CPU and 4 GB of memory.
 These measurements are the basis for that selection.
 They were made in the production image with real data from the Census API.
 
@@ -207,10 +217,11 @@ They were made in the production image with real data from the Census API.
 - The small agency has 30 routes in 2 counties, with 3 years of ridership (4 years of Census data).
 - The large agency is King County Metro: 142 routes in 3 counties, with 5 years of ridership (6 years of Census data). This is larger than the agencies the app is made for.
 
-The peak of 1,980 MB is too near the limit of a 2 GB plan.
-The 4 GB plan leaves approximately 2 GB for more sessions and for uploads.
+The peak of 1,980 MB is too near the limit of a 2 GB instance.
+An instance with 4 GB leaves approximately 2 GB for more sessions and for uploads.
 
-If cost is more important than capacity, the `1c-2g` plan (1 CPU, 2 GB) is sufficient with `TRIP_WORKERS=1`.
+If cost is more important than capacity, an instance with 2 GB (`t4g.small`) is sufficient with `TRIP_WORKERS=1`.
+In a test with a limit of 2 GB and one worker, two large agencies one after the other had a peak of 1,471 MB.
 With one worker, a second user waits while the first user's slow step runs. The server continues to answer.
 
 These are the times of the slow steps for the two agencies:
@@ -239,12 +250,10 @@ The app keeps the Census tables and the tract boundaries that it downloads in `T
 A later run for the same counties and years does not download them again.
 The cache contains only public Census data.
 
-On Render, the disk of an instance is erased at each deploy and each restart.
-The cache is then empty, and the first run for each agency downloads the data again.
+In production, the cache is on the disk of the instance (`/var/cache/trip`). It stays when the app or the instance restarts.
+A deploy replaces the instance, and the new instance has an empty cache.
+The first run for each agency then downloads the data again.
 For the two agencies above, the cache used 112 MB.
-
-To keep the cache, attach a Render persistent disk at `/var/cache/trip`.
-Before you do this, read the Render documentation about disks: a service with a disk has a short stop of service at each deploy.
 
 ## Monitoring
 
@@ -252,7 +261,7 @@ Before you do this, read the Render documentation about disks: a service with a 
 
 The app answers `ok` at the path `/healthz`.
 The answer does not use the Census API or the EIA API, so it shows only if the app itself is in operation.
-Render calls this path. If the app does not answer, Render starts it again.
+A watchdog on the instance calls this path each minute. If the app does not answer for 3 minutes, the watchdog starts it again. If that does not help, the instance is replaced.
 
 ### Scheduled Monitor
 
@@ -266,8 +275,8 @@ If a job fails, GitHub sends an email to the person who last changed the workflo
 - If only `uptime` fails, the app has a problem.
 - If `dependencies` fails, one of the outside servers has a problem. The Census step or the gas prices can fail until that server is in operation again.
 
-GitHub can start a scheduled run late.
-If you must know about a stop of service in a few minutes, add an external uptime monitor that calls `/healthz`.
+GitHub can start a scheduled run late. This monitor is a second check from outside AWS.
+The primary alerts are the CloudWatch alarms, which page the operator through PagerDuty in 5 minutes. See `infra/runbooks/README.md`.
 
 ### Server Log
 
@@ -280,12 +289,12 @@ The app writes one line to the log each time it catches an error. The line has t
 - `step` is the part of the app that failed, for example `gtfs_upload`, `tracts`, `acs` or `gas_prices`.
 - `session` is a short random identifier. Use it to find all the lines of one session.
 
-To find errors, search the service log in the Render Dashboard for `[TRiP] ERROR`.
-Look at the log regularly. There is no automatic alert for these lines.
+The log goes to the CloudWatch log group `/trip/prod/app`. To find errors, see `infra/runbooks/07-census-or-eia-outage.md`.
+An alarm sends a low-urgency alert to PagerDuty when there are 5 or more of these lines in 15 minutes.
 
 ### Check the Outside Servers by Hand
 
-When a step fails, run this command in the Render Shell of the service, or in R on your computer:
+When a step fails, run this command on the instance (`infra/runbooks/06-shell-access.md`), or in R on your computer:
 
 ``` sh
 Rscript -e 'TRiP::check_dependencies()'
