@@ -994,8 +994,10 @@ If these are the routes and counties you expected, you are ready for the next st
     )
   })
 
-  # The gas prices arrived (or the request failed).
-  observeEvent(gas_task$result(), {
+  # The gas prices arrived (or the request failed). The priority makes this
+  # observer run before the observer that fits the default model, which waits
+  # for the gas prices.
+  observeEvent(gas_task$result(), priority = 10, {
     result <- gas_task$result()
 
     if (is_stale(result)) return()
@@ -1256,9 +1258,15 @@ If these are the routes and counties you expected, you are ready for the next st
   # fit_default_model(), which prunes back to a 10% significance threshold.
   # The named vector below is the full candidate set, with display labels as
   # names. The model is fitted in a worker process each time its inputs change.
+  #
+  # The fit waits until the gas price request is complete. A fit without gas
+  # price would be replaced when the prices arrive, possibly after the user
+  # selected it.
+  model_generation <- reactiveVal(0)
   observe({
     req(input$upload_data$datapath)
     req(ok_to_run_model())
+    req(!identical(gas_task$status(), "running"))
 
     vars <- c("[VRM]" = "log_vrm",
               "[Month]" = "factor(month)",
@@ -1289,13 +1297,22 @@ If these are the routes and counties you expected, you are ready for the next st
 
     vars <- c(vars, addnl_vars())
 
-    model_task$invoke(list(
-      data_xlsx = processed_data(),
-      acs_data = acs_data(),
-      gas_data = gas(),
-      variables = vars,
-      fare_df = fare_tbl()
-    ))
+    # Each fit has a number. Only the result of the newest fit is used: a fit
+    # that starts while another one runs waits for it, and the result of the
+    # earlier fit is then for old inputs.
+    generation <- isolate(model_generation()) + 1
+    model_generation(generation)
+
+    model_task$invoke(
+      list(
+        data_xlsx = processed_data(),
+        acs_data = acs_data(),
+        gas_data = gas(),
+        variables = vars,
+        fare_df = fare_tbl()
+      ),
+      generation = generation
+    )
   })
 
   # a model that cannot be fitted goes to the server log one time
@@ -1311,6 +1328,7 @@ If these are the routes and counties you expected, you are ready for the next st
     req(ok_to_run_model())
 
     result <- model_task$result()
+    req(identical(result$generation, model_generation()))
     validate(need(result$ok, paste("Unable to create the model:", result$message)))
     result$value
   })

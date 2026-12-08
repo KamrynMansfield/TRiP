@@ -11,6 +11,7 @@
 # process: this uses less memory, but one user can then block the others.
 #
 # TRIP_TASK_TIMEOUT_SEC sets the time limit for one task. The default is 600.
+# The time that a task waits for a free worker is not part of the limit.
 
 #' The number of worker processes
 #'
@@ -55,9 +56,27 @@ start_workers <- function(n = worker_count()) {
 
   mirai::daemons(n, output = TRUE)
   .trip_state$started_workers <- TRUE
+  .trip_state$worker_target <- n
 
-  # A package that pkgload::load_all() loaded is not installed, so the workers
-  # must load it from the source directory.
+  # Wait until the workers are connected, so that ensure_workers() does not
+  # take a worker that is still starting for one that died.
+  deadline <- Sys.time() + 10
+  while (connected_workers() < n && Sys.time() < deadline) Sys.sleep(0.05)
+
+  load_package_on_workers()
+
+  log_info("workers", paste("Started", n, "worker process(es)"))
+  invisible(n)
+}
+
+# The number of worker processes that are connected now.
+connected_workers <- function() {
+  as.integer(mirai::status()$connections)
+}
+
+# Loads the package on each worker. A package that pkgload::load_all() loaded
+# is not installed, so the workers must load it from the source directory.
+load_package_on_workers <- function() {
   path <- dev_package_path()
   if (is.null(path)) {
     mirai::everywhere(loadNamespace("TRiP"))
@@ -68,9 +87,34 @@ start_workers <- function(n = worker_count()) {
       path = path
     )
   }
+  invisible(NULL)
+}
 
-  log_info("workers", paste("Started", n, "worker process(es)"))
-  invisible(n)
+#' Replace worker processes that died
+#'
+#' The operating system can kill a worker, for example when the instance has
+#' no memory left. mirai does not start a new one. Without this function, each
+#' later task would wait for a worker that does not exist.
+#'
+#' [run_in_worker()] calls this before each task. The task that was running in
+#' the worker that died fails immediately. The tasks in the other workers
+#' continue.
+#'
+#' @returns The number of workers that were started, invisibly.
+#' @keywords internal
+#' @noRd
+ensure_workers <- function() {
+  if (!isTRUE(.trip_state$started_workers)) return(invisible(0L))
+
+  missing <- .trip_state$worker_target - connected_workers()
+  if (missing <= 0) return(invisible(0L))
+
+  log_error("workers", paste(missing, "worker process(es) died and will be replaced"))
+  mirai::launch_local(missing)
+  deadline <- Sys.time() + 10
+  while (connected_workers() < .trip_state$worker_target && Sys.time() < deadline) Sys.sleep(0.05)
+  load_package_on_workers()
+  invisible(missing)
 }
 
 #' Stop the worker processes that [start_workers()] started
@@ -108,12 +152,19 @@ run_in_worker <- function(fn_name, args) {
     return(promises::promise_resolve(worker_call(fn_name, args)))
   }
 
-  # The time limit frees the worker if a request to another server hangs.
+  tryCatch(ensure_workers(), error = function(e) log_error("workers", e))
+
+  # The worker applies the time limit to the work itself (see worker_call()),
+  # which frees the worker if a request to another server hangs. The limit of
+  # mirai also counts the time that a task waits for a free worker, so it is
+  # only a safety net for a worker that does not obey its own limit.
+  timeout_sec <- task_timeout_sec()
   task <- mirai::mirai(
-    get("worker_call", envir = asNamespace("TRiP"))(fn_name, args),
+    get("worker_call", envir = asNamespace("TRiP"))(fn_name, args, timeout_sec),
     fn_name = fn_name,
     args = args,
-    .timeout = task_timeout_sec() * 1000
+    timeout_sec = timeout_sec,
+    .timeout = 6 * timeout_sec * 1000
   )
 
   # A rejected promise here is a problem with the worker process itself.
@@ -126,16 +177,35 @@ run_in_worker <- function(fn_name, args) {
 #' condition object does not keep its fields on the way back to the server.
 #'
 #' @inheritParams run_in_worker
+#' @param timeout_sec The time limit for the function, in seconds. `NULL` is
+#'   no limit.
 #' @returns `list(ok = TRUE, value = <result>)`, or
 #'   `list(ok = FALSE, step = <step>, message = <cause>)`. The step comes from
 #'   a `trip_step_error`. For other errors it is `fn_name`.
 #' @keywords internal
 #' @noRd
-worker_call <- function(fn_name, args) {
+worker_call <- function(fn_name, args, timeout_sec = NULL) {
+  if (!is.null(timeout_sec)) {
+    on.exit(setTimeLimit(cpu = Inf, elapsed = Inf, transient = FALSE), add = TRUE)
+    setTimeLimit(elapsed = timeout_sec, transient = TRUE)
+  }
+
+  failure <- function(step, e) {
+    # R stops the function with this message when the time limit is reached
+    if (grepl("reached elapsed time limit", conditionMessage(e), fixed = TRUE)) {
+      setTimeLimit(cpu = Inf, elapsed = Inf, transient = FALSE)
+      return(worker_failure(fn_name, paste0(
+        "The step did not finish in the time limit of ", timeout_sec,
+        if (identical(as.numeric(timeout_sec), 1)) " second." else " seconds."
+      )))
+    }
+    worker_failure(step, conditionMessage(e))
+  }
+
   tryCatch(
     list(ok = TRUE, value = do.call(get(fn_name, envir = asNamespace("TRiP")), args)),
-    trip_step_error = function(e) worker_failure(e$step, conditionMessage(e)),
-    error = function(e) worker_failure(fn_name, conditionMessage(e))
+    trip_step_error = function(e) failure(e$step, e),
+    error = function(e) failure(fn_name, e)
   )
 }
 
@@ -152,6 +222,9 @@ worker_failure <- function(step, message) {
 #' @keywords internal
 #' @noRd
 worker_ping <- function(delay_sec = 0) {
-  Sys.sleep(delay_sec)
+  # Short sleeps: in a worker, R does not apply the time limit during one
+  # long Sys.sleep().
+  end <- Sys.time() + delay_sec
+  while (Sys.time() < end) Sys.sleep(0.05)
   Sys.getpid()
 }
