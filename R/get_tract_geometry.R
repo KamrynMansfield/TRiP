@@ -56,20 +56,19 @@ get_tract_geometry <- function(state_fips, county_fips, years){
       cached(
         census_cache(),
         cache_key("tracts", sort(state_fips), sort(county_fips), as.numeric(year)),
-        function() tracts(state = state_fips, county = county_fips, year = year)
+        function() {
+          downloaded <- tracts(state = state_fips, county = county_fips, year = year)
+          # An empty result is as bad as a failed download. The error here
+          # keeps it out of the cache.
+          if (nrow(downloaded) == 0) stop("no census tracts were returned", call. = FALSE)
+          downloaded
+        }
       ) |>
         mutate(year = year) # tag the vintage so it can be joined to matching ACS data
     }, error = function(e) {
       log_error("tracts", e, year = year)
       stop("Census tract download failed for ", year, ": ", conditionMessage(e), call. = FALSE)
     })
-
-    # an empty result is as bad as a failed download
-    if (nrow(tracts_sf) == 0){
-      log_error("tracts", "no census tracts were returned", year = year)
-      stop("Census tract download failed for ", year, ": no census tracts were returned",
-           call. = FALSE)
-    }
 
     tracts_list[[as.character(year)]] <- tracts_sf
   }
