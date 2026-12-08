@@ -33,9 +33,12 @@ route_fixture <- function() {
 }
 
 test_that("create_intersecting_tract_percentages() restores the s2 setting", {
+  # put the setting of this R session back one time, after the two runs
+  original <- sf::sf_use_s2()
+  withr::defer(suppressMessages(sf::sf_use_s2(original)))
+
   for (setting in c(TRUE, FALSE)) {
-    old <- suppressMessages(sf::sf_use_s2(setting))
-    withr::defer(suppressMessages(sf::sf_use_s2(old)))
+    suppressMessages(sf::sf_use_s2(setting))
 
     # sf warns that attributes are assumed constant; that is expected here
     result <- suppressWarnings(suppressMessages(
