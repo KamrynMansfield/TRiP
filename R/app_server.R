@@ -46,7 +46,7 @@ app_server <- function(input, output, session){
   if (census_works){
     max_acs_year <- tryCatch(
       {
-        get_max_acs_year()
+        latest_acs_year()
       },
       warning = function(w) {
         log_error("startup", paste("get_max_acs_year() warning, defaulting to 2024:", conditionMessage(w)), session)

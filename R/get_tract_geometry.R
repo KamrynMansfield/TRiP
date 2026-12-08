@@ -9,6 +9,8 @@
 #' for every requested year and stacks them into a single `sf` object with a
 #' `year` column. Because tract boundaries are redrawn between vintages, each
 #' year must be fetched separately and later joined to ACS data of the same year.
+#' Each year that downloads is kept in the Census cache, so a later call for the
+#' same counties and year does not download it again.
 #'
 #' Any failure (no internet, a Census.gov outage, an unreleased vintage, or an
 #' empty result) stops the function with an error that gives the year and the
@@ -33,12 +35,29 @@ get_tract_geometry <- function(state_fips, county_fips, years){
 
   tracts_list <- list() # one sf object per year, combined at the end
 
+  # tigris keeps the shapefiles it downloads when this option is on. The files
+  # go below the TRiP cache directory. Both settings are put back on exit.
+  dir.create(tigris_cache_dir(), recursive = TRUE, showWarnings = FALSE)
+  old_options <- options(tigris_use_cache = TRUE)
+  old_env <- Sys.getenv("TIGRIS_CACHE_DIR", unset = NA)
+  Sys.setenv(TIGRIS_CACHE_DIR = tigris_cache_dir())
+  on.exit({
+    options(old_options)
+    if (is.na(old_env)) Sys.unsetenv("TIGRIS_CACHE_DIR") else Sys.setenv(TIGRIS_CACHE_DIR = old_env)
+  }, add = TRUE)
+
   for (year in years){
 
     # tigris downloads can fail for lots of reasons (offline, shutdown, vintage
     # not published yet). Log the cause and stop with the year that failed.
+    # The tracts for a county and year do not change, so they are read from the
+    # Census cache when they are there.
     tracts_sf <- tryCatch({
-      tracts(state = state_fips, county = county_fips, year = year) |>
+      cached(
+        census_cache(),
+        cache_key("tracts", sort(state_fips), sort(county_fips), as.numeric(year)),
+        function() tracts(state = state_fips, county = county_fips, year = year)
+      ) |>
         mutate(year = year) # tag the vintage so it can be joined to matching ACS data
     }, error = function(e) {
       log_error("tracts", e, year = year)

@@ -22,6 +22,8 @@ This function uses the tigris package to retrieve the census tract boundaries
 for every requested year and stacks them into a single \code{sf} object with a
 \code{year} column. Because tract boundaries are redrawn between vintages, each
 year must be fetched separately and later joined to ACS data of the same year.
+Each year that downloads is kept in the Census cache, so a later call for the
+same counties and year does not download it again.
 }
 \details{
 Any failure (no internet, a Census.gov outage, an unreleased vintage, or an

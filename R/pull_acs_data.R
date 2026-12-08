@@ -7,7 +7,8 @@
 #' Downloads the fixed set of ACS 5-year variables the TRiP model relies on, at
 #' the census tract level, for every county the routes pass through. One API
 #' call is made per year so that each year can be matched to the tract vintage
-#' of the same year.
+#' of the same year. Each year that downloads is kept in the Census cache, so a
+#' later call for the same counties and year does not use the API.
 #'
 #' Requires a Census API key: either pass one as `key`, or leave `key` as
 #' `NULL` to use the `CENSUS_API_KEY` environment variable (tidycensus default).
@@ -57,17 +58,26 @@ pull_acs_data <- function(county_sf, years = 2024, key = NULL){
 
     # pull that data (return NA if it didn't get pulled)
     # geometry = TRUE so the tract polygons come back attached
+    # The data for a county and year does not change, so it is read from the
+    # cache when it is there. The API key is not part of the cache key.
     data <- tryCatch({
 
-      get_acs(
-        geography = geography_name,
-        variables = vars,
-        year = year,
-        survey = acs_estimate,
-        state = states,
-        county = counties,
-        geometry = TRUE,
-        key = key
+      cached(
+        census_cache(),
+        cache_key("acs", sort(states), sort(counties), as.numeric(year), vars,
+                  acs_estimate, geography_name),
+        function() {
+          get_acs(
+            geography = geography_name,
+            variables = vars,
+            year = year,
+            survey = acs_estimate,
+            state = states,
+            county = counties,
+            geometry = TRUE,
+            key = key
+          )
+        }
       )
 
     }, error = function(e) {
