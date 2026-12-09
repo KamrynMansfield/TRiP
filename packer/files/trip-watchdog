@@ -28,7 +28,13 @@ count() { # name ok -> the number of failures in a row
 }
 
 app_ok=0
-[ "$(curl -fsS --max-time 10 http://127.0.0.1:10000/healthz 2>/dev/null)" = "ok" ] && app_ok=1
+# The app is healthy when the health check answers and the page of the app
+# loads. The health check alone is not sufficient: it can answer while each
+# page gives an error.
+if [ "$(curl -fsS --max-time 10 http://127.0.0.1:10000/healthz 2>/dev/null)" = "ok" ] &&
+  curl -fsS --max-time 20 -o /dev/null http://127.0.0.1:10000/ 2>/dev/null; then
+  app_ok=1
+fi
 tunnel_ok=0
 curl -fsS --max-time 10 -o /dev/null http://127.0.0.1:20241/ready 2>/dev/null && tunnel_ok=1
 
