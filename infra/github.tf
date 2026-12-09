@@ -46,12 +46,8 @@ data "aws_iam_policy_document" "deploy" {
   # --- Build an image with Packer ---
   statement {
     sid = "PackerRead"
-    actions = [
-      "ec2:DescribeImages", "ec2:DescribeInstances", "ec2:DescribeInstanceStatus",
-      "ec2:DescribeRegions", "ec2:DescribeSecurityGroups", "ec2:DescribeSnapshots",
-      "ec2:DescribeSubnets", "ec2:DescribeTags", "ec2:DescribeVolumes", "ec2:DescribeVpcs",
-      "ec2:DescribeInstanceTypeOfferings", "ec2:DescribeImageAttribute", "ec2:DescribeKeyPairs",
-    ]
+    # read-only
+    actions   = ["ec2:Describe*", "ssm:DescribeInstanceInformation"]
     resources = ["*"]
   }
 
@@ -98,6 +94,18 @@ data "aws_iam_policy_document" "deploy" {
       test     = "StringEquals"
       variable = "ec2:CreateAction"
       values   = ["RunInstances"]
+    }
+  }
+
+  # Packer puts tags on its temporary key pair when it creates it.
+  statement {
+    sid       = "PackerTagsItsKeyPair"
+    actions   = ["ec2:CreateTags"]
+    resources = ["arn:aws:ec2:${var.region}:${local.account_id}:key-pair/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "ec2:CreateAction"
+      values   = ["CreateKeyPair"]
     }
   }
 
