@@ -79,3 +79,9 @@ variable "log_retention_days" {
   type    = number
   default = 90
 }
+
+variable "github_oidc_subject_prefix" {
+  type        = string
+  description = "The start of the 'sub' claim in the token that GitHub Actions gives AWS. GitHub puts the IDs of the owner and the repository in it for repositories that use the immutable form. To see the value: gh api repos/<owner>/<repo>/actions/oidc/customization/sub"
+  default     = "repo:OneBusAway@1428806/TRiP@1487760613"
+}
