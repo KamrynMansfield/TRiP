@@ -37,7 +37,7 @@ jobs:
         run: testthat::test_local(reporter = "check", stop_on_failure = TRUE)
         shell: Rscript {0}
 
-  # Builds the production image (the same Dockerfile that Render builds) and
+  # Builds the Docker image (the same R version and packages as production) and
   # makes sure that the app starts in it and answers the health check.
   docker:
     runs-on: ubuntu-latest
@@ -65,4 +65,48 @@ jobs:
       - name: Show the app log
         if: ${{ always() }}
         run: docker logs trip || true
+
+  # Checks the files for the AWS deployment: the OpenTofu configuration, the
+  # Packer template and the shell scripts of the image. It changes nothing
+  # in AWS.
+  infra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+
+      - uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3.4.0
+
+      - name: OpenTofu format and validate
+        run: |
+          tofu fmt -check -recursive infra
+          for dir in infra/bootstrap infra; do
+            tofu -chdir="$dir" init -backend=false -input=false
+            tofu -chdir="$dir" validate
+          done
+
+      - name: Packer validate
+        run: |
+          cd packer
+          packer init trip.pkr.hcl
+          touch /tmp/source.tar
+          packer validate -var git_sha=0000000 -var source_archive=/tmp/source.tar \
+            -var subnet_id=subnet-00000000 -var security_group_id=sg-00000000 \
+            -var instance_profile=trip-prod-image-build trip.pkr.hcl
+
+      - name: Shell scripts
+        run: shellcheck packer/provision.sh packer/files/trip-load-config packer/files/trip-watchdog .github/scripts/*.sh
+
+  # Puts the new code in operation, after all the checks pass for a push to
+  # the main branch. See deploy.yaml and infra/runbooks/04-deploy-and-roll-back.md.
+  deploy:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [test, docker, infra]
+    permissions:
+      id-token: write # deploy.yaml takes an AWS role
+      contents: read
+      checks: read
+    uses: ./.github/workflows/deploy.yaml
 

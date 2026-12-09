@@ -1,0 +1,8 @@
+[Unit]
+Description=TRiP watchdog: health metrics and self-repair
+After=trip-config.service
+Requires=trip-config.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/trip-watchdog

@@ -1,0 +1,12 @@
+[Unit]
+Description=Run the TRiP watchdog each minute
+
+[Timer]
+# The first run is soon after boot, so that the health metric starts again
+# before the "app down" alarm goes off.
+OnBootSec=45s
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

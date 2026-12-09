@@ -58,6 +58,19 @@ app_ui <- function() {
       });
     ")),
 
+      # A proxy between the browser and the app (Cloudflare, for example)
+      # closes a WebSocket that carries no data for some time, and that ends
+      # the session. This message keeps the connection in use. The server
+      # does nothing with it.
+      tags$script(HTML("
+      var TRIP_KEEPALIVE_MS = 25000;
+      setInterval(function () {
+        if (window.Shiny && Shiny.setInputValue && Shiny.shinyapp && Shiny.shinyapp.isConnected()) {
+          Shiny.setInputValue('trip_keepalive', Date.now(), {priority: 'event'});
+        }
+      }, TRIP_KEEPALIVE_MS);
+    ")),
+
       # Custom CSS for the amber warning box on the Screening tab. The classes
       # defined here are applied in the renderUI() for output$textWarn1.
       tags$style(HTML("\

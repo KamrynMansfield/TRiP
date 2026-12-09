@@ -129,9 +129,27 @@ test_that("get_gtfs_routes() memory does not grow with stop_times.txt", {
 test_that("run_app() raises Shiny's 5 MB upload limit so real GTFS feeds fit", {
   withr::local_options(shiny.maxRequestSize = NULL)
 
+  withr::local_envvar(TRIP_MAX_UPLOAD_MB = NA)
+
   run_app()
 
+  # 100 MB is the largest request that Cloudflare lets through on the Free and
+  # Pro plans. A larger limit in the app would give the user an error page
+  # from Cloudflare and not a message from the app.
+  expect_identical(getOption("shiny.maxRequestSize"), 100 * 1024^2)
+})
+
+test_that("TRIP_MAX_UPLOAD_MB sets the upload limit", {
+  withr::local_options(shiny.maxRequestSize = NULL)
+  withr::local_envvar(TRIP_MAX_UPLOAD_MB = "200")
+  run_app()
   expect_identical(getOption("shiny.maxRequestSize"), 200 * 1024^2)
+
+  # a value that is not a number larger than 0 gives the default
+  withr::local_options(shiny.maxRequestSize = NULL)
+  withr::local_envvar(TRIP_MAX_UPLOAD_MB = "a lot")
+  run_app()
+  expect_identical(getOption("shiny.maxRequestSize"), 100 * 1024^2)
 })
 
 test_that("run_app() keeps an upload limit the deployment already set", {

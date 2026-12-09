@@ -21,9 +21,11 @@ visualization, and export.
 }
 \details{
 Shiny caps uploads at 5 MB by default, which rejects most real GTFS feeds,
-so the cap is raised to 200 MB unless \code{shiny.maxRequestSize} is already set
-(for example by the deployment). \code{\link[=get_gtfs_routes]{get_gtfs_routes()}} streams the feed, so
-large uploads don't need a matching amount of memory.
+so the cap is raised to 100 MB unless \code{shiny.maxRequestSize} is already
+set. The \code{TRIP_MAX_UPLOAD_MB} environment variable sets a different cap.
+100 MB is the largest request that Cloudflare lets through on its Free and
+Pro plans. \code{\link[=get_gtfs_routes]{get_gtfs_routes()}} streams the feed, so large uploads don't
+need a matching amount of memory.
 
 The slow steps (the Census pull, the gas price pull, model fitting and
 forecasting) run in worker processes, so that one user does not block the

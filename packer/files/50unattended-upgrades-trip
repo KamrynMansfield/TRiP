@@ -1,0 +1,19 @@
+// Security updates of the operating system, with no operator.
+// See infra/runbooks/01-security-updates.md.
+Unattended-Upgrade::Allowed-Origins {
+    "${distro_id}:${distro_codename}";
+    "${distro_id}:${distro_codename}-security";
+    "${distro_id}ESMApps:${distro_codename}-apps-security";
+    "${distro_id}ESM:${distro_codename}-infra-security";
+};
+// The package source of cloudflared has no "suite", so it needs a pattern.
+Unattended-Upgrade::Origins-Pattern {
+    "origin=cloudflared,codename=any";
+};
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
+// Some updates (the kernel, for example) need a restart of the instance.
+// 10:00 UTC is 02:00 or 03:00 on the US west coast.
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "10:00";
