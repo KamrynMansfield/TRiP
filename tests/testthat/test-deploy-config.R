@@ -60,7 +60,17 @@ test_that("the app listens only on the instance itself and does not run as root"
   expect_true("IPAddressDeny=169.254.169.254" %in% unit)
   # a worker that Linux stops for memory does not stop the app
   expect_true("OOMPolicy=continue" %in% unit)
+  # with this option, the app cannot make the directories for the page styles
+  expect_false(any(grepl("^RestrictSUIDSGID=", unit)))
   expect_false(any(grepl("API_KEY=", unit, fixed = TRUE)))
+})
+
+test_that("the watchdog and the image build make sure that the page loads", {
+  for (file in list(c("packer", "files", "trip-watchdog"), c("packer", "provision.sh"))) {
+    script <- paste(do.call(read_repo_file, as.list(file)), collapse = "\n")
+    expect_match(script, "http://127.0.0.1:10000/healthz", fixed = TRUE)
+    expect_match(script, "-o /dev/null http://127.0.0.1:10000/ ", fixed = TRUE)
+  }
 })
 
 test_that("the instance that builds the image cannot read the secrets", {

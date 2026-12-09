@@ -54,7 +54,9 @@ ProtectKernelLogs=true
 ProtectControlGroups=true
 ProtectClock=true
 ProtectHostname=true
-RestrictSUIDSGID=true
+# RestrictSUIDSGID is not set: with it, the app cannot make the directories
+# for the styles of the page (bslib), and each page gives an error. The app
+# has no capabilities and NoNewPrivileges, so a setuid file gives it nothing.
 RestrictRealtime=true
 RestrictNamespaces=true
 LockPersonality=true

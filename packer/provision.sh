@@ -101,7 +101,11 @@ runuser -u trip -- env TRIP_WORKERS=1 TRIP_CACHE_DIR=/tmp/trip-smoke-cache \
 SMOKE_PID=$!
 ok=0
 for _ in $(seq 1 60); do
-  if [ "$(curl -fsS --max-time 5 http://127.0.0.1:10000/healthz 2>/dev/null)" = "ok" ]; then ok=1; break; fi
+  if [ "$(curl -fsS --max-time 5 http://127.0.0.1:10000/healthz 2>/dev/null)" = "ok" ] &&
+    curl -fsS --max-time 20 -o /dev/null http://127.0.0.1:10000/ 2>/dev/null; then
+    ok=1
+    break
+  fi
   kill -0 "$SMOKE_PID" 2>/dev/null || break # the app stopped
   sleep 2
 done
@@ -111,10 +115,10 @@ pkill -u trip 2>/dev/null || true
 cat /tmp/trip-smoke.log
 rm -rf /tmp/trip-smoke-cache /tmp/trip-smoke.log
 if [ "$ok" != "1" ]; then
-  echo "The app did not answer /healthz. The image is not usable." >&2
+  echo "The app did not answer /healthz, or its page did not load. The image is not usable." >&2
   exit 1
 fi
-echo "The app answered /healthz."
+echo "The app answered /healthz and its page loaded."
 
 if [ "$SKIP_SYSTEMD" != "1" ]; then
   echo "== 9. Enable the services"
