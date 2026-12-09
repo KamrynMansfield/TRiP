@@ -143,7 +143,9 @@ build {
       "R_VERSION=${var.r_version}",
       "GIT_SHA=${var.git_sha}",
     ]
-    execute_command = "sudo -E bash -euo pipefail '{{ .Path }}'"
+    # "sudo -E" does not work: the sudo of Ubuntu 26.04 (sudo-rs) does not keep
+    # the environment. "env" gives the variables to the script.
+    execute_command = "sudo env {{ .Vars }} bash -euo pipefail '{{ .Path }}'"
     script          = "${path.root}/provision.sh"
   }
 
