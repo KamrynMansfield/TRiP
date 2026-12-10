@@ -4,7 +4,7 @@ template:
   bootswatch: sandstone
 navbar:
   structure:
-    left: [intro, reference, articles, pdf_guide]
+    left: [intro, reference, pdf_guide]
   components:
     pdf_guide:
       text: User Guide (PDF)
