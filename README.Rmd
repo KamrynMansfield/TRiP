@@ -18,24 +18,25 @@ knitr::opts_chunk$set(
 <!-- badges: start -->
 <!-- badges: end -->
 
-This is where you will find documentation to the R code behind the **T**ransit **Ri**dership **P**rediction (TRiP) Tool. 
+## What is the TRiP tool?
 
+The Transit Ridership Prediction (TRiP) tool is an open-source web application that produces transit agency-specific, route-level short-term ridership forecasts. The tool accepts inputs that most transit agencies already maintain — historical route-level ridership, route-level service levels, and GTFS data — and combines them with automatically assembled public information on fuel prices and local demographic and socioeconomic conditions. The application estimates a regression model specific to that transit agency and then uses the estimated elasticities from the model to generate forecasts under user-defined scenarios.
 
-## Introduction
+The TRiP tool is designed to support planning staff at small and mid-sized bus agencies. The tool is freely available and user-friendly, allowing agency staff to develop and update route-level ridership forecasts with minimal time and cost. For users with prior forecasting knowledge and coding experience, the model code is openly available on GitHub and can be adapted for more sophisticated or specialized scenarios.
 
-The goal of the TRiP Tool is to help small- to medium- sized transit agencies predict their future bus ridership. 
+### Accessing the App
 
-## Accessing the App
+[Open TRiP Tool](https://trip-app.onebusawaycloud.com)
+
+### Other Helpful Resources
 
 [Download the PDF Users Manual](user_guide.pdf)
 
 [Watch the video tutorial](https://youtu.be/1Rq_zHnDRY4)
 
-[Open TRiP Tool](https://trip-app.onebusawaycloud.com)
-
 [Contact the authors and maintainers](mailto:trip-app@onebusaway.org)
 
-## Access the App's Code
+### Access the App's Code
 
 Click [here](https://github.com/OneBusAway/TRiP) to access the github repository for the TRiP Tool Shiny App.
 
